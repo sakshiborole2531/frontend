@@ -66,6 +66,11 @@ export class InventoryComponent {
   p = (k: string, d = 'All') => this.qp().get(k) || d;
   t = this.scope.thresholds;
 
+  /** Aging page defaults: Category = Goods (All goods excl. consumables), Bucket = >180 days. */
+  agingCat = computed(() => this.qp().get('cat') || 'Goods');
+  agingLens = computed(() => this.qp().get('lens') || 'All');
+  agingBucket = computed(() => this.qp().get('bucket') || '>180');
+
   private isUnfiltered(f: Filter): boolean {
     return (!f.bu || f.bu === 'All')
       && (!f.plant || f.plant === 'All')
@@ -204,6 +209,106 @@ export class InventoryComponent {
     };
   });
 
+  // ---------- Inventory Aging computed datasets (all sharing the same age & lens rules)
+  private matchesLens(x: CalcItem, lens: string): boolean {
+    const t = this.t();
+    if (lens === 'HV') return x.age !== null && x.age > t.agingDays && x.value >= t.highValue;
+    if (lens === 'BR') return x.age !== null && x.age > t.agingDays && x.restricted;
+    return true;
+  }
+
+  agingBaseAll = computed<CalcItem[]>(() => this.filteredAll().filter(x => x.age !== null));
+  agingCatScope = computed<CalcItem[]>(() => {
+    const cat = this.agingCat();
+    return this.agingBaseAll().filter(x => cat === 'All' || (cat === 'Goods' ? x.matType !== 'Consumable' : x.matType === cat));
+  });
+  agingHvCount = computed(() => this.agingCatScope().filter(x => this.matchesLens(x, 'HV')).length);
+  agingBrCount = computed(() => this.agingCatScope().filter(x => this.matchesLens(x, 'BR')).length);
+  agingLensScope = computed<CalcItem[]>(() => {
+    const lens = this.agingLens();
+    return this.agingCatScope().filter(x => this.matchesLens(x, lens));
+  });
+  agingTotalVal = computed(() => sum(this.agingLensScope(), x => x.value));
+
+  bucketCards = computed(() => {
+    const scope = this.agingLensScope();
+    const totalVal = sum(scope, x => x.value);
+    return BUCKETS.map((b, i) => {
+      const r = scope.filter(x => x.bucket === b);
+      const v = sum(r, x => x.value);
+      return { b, i, v, n: r.length, share: Math.round(pct(v, totalVal)) };
+    });
+  });
+
+  agingChart = computed<ChartConfiguration>(() => {
+    const cards = this.bucketCards();
+    return {
+      type: 'bar',
+      data: {
+        labels: cards.map(c => c.b + 'd'),
+        datasets: [{
+          data: cards.map(c => +(c.v / 1e5).toFixed(1)),
+          backgroundColor: 'rgba(148, 163, 184, 0.28)',
+          borderColor: 'rgba(148, 163, 184, 0.45)',
+          borderWidth: 1,
+          borderRadius: 4,
+          maxBarThickness: 96
+        }]
+      },
+      options: {
+        maintainAspectRatio: false,
+        layout: { padding: { top: 18 } },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: c => `₹${Number(c.raw).toLocaleString('en-IN')} L`
+            }
+          }
+        },
+        scales: {
+          y: { beginAtZero: true, title: { display: true, text: '₹ Lakh' } },
+          x: { grid: { display: false } }
+        },
+        onClick: (_e, els) => {
+          if (els.length) {
+            const b = BUCKETS[els[0].index];
+            this.set({ bucket: b });
+          }
+        }
+      }
+    };
+  });
+
+  agingCatTableRows = computed(() => {
+    const t = this.t();
+    const lens = this.agingLens();
+    const base = this.agingBaseAll().filter(x => x.age !== null && x.age > t.agingDays && this.matchesLens(x, lens));
+    return MAT_TYPES.map(c => {
+      const r = base.filter(x => x.matType === c);
+      return {
+        c,
+        n: r.length,
+        v: sum(r, x => x.value),
+        restrictedVal: sum(r.filter(x => x.restricted), x => x.qVal + x.bVal),
+        hvCount: r.filter(x => x.value >= t.highValue).length
+      };
+    });
+  });
+
+  /** Suggested responsible function matching backend ActionService.defaultFn rules. */
+  defaultFn(x: CalcItem): string {
+    if (!x) return 'Stores';
+    if (x.matType === 'Consumable') {
+      return ({ Production: 'Production', Engineering: 'Engineering', QC: 'QC', EHS: 'EHS' } as Record<string, string>)[x.dept || ''] || 'Stores';
+    }
+    const fl = x.flags || [];
+    if (fl.includes('EXP') || fl.includes('EXPD') || fl.includes('QH')) return 'QC';
+    if (x.matType === 'Intermediate' || x.matType === 'Semi-Finished Goods' || x.matType === 'Recovered Solvent') return 'Production';
+    if (x.matType === 'Finished Goods') return 'Planning';
+    return 'Stores';
+  }
+
   /** Rows for the current view and its card / dropdown selection. */
   rows = computed<CalcItem[]>(() => {
     const v = this.view(), a = this.filteredAll(), t = this.t();
@@ -219,9 +324,10 @@ export class InventoryComponent {
           .sort((x, y) => st === 'Blocked' ? y.bVal - x.bVal : st === 'Quality' ? y.qVal - x.qVal : y.value - x.value);
       }
       case 'aging': {
-        const b = this.p('bucket'), lens = this.p('lens');
-        return a.filter(x => x.age !== null && (b === 'All' || x.bucket === b || (b === '>180' && x.age > 180))
-          && (lens === 'All' || (lens === 'HV' ? x.age > t.agingDays && x.value >= t.highValue : x.age > t.agingDays && x.restricted))).sort((x, y) => (y.age ?? 0) - (x.age ?? 0));
+        const b = this.agingBucket();
+        return this.agingLensScope()
+          .filter(x => b === 'All' || x.bucket === b || (b === '>180' && (x.age ?? 0) > t.agingDays))
+          .sort((x, y) => ((y.age ?? 0) - (x.age ?? 0)) || ((y.value ?? 0) - (x.value ?? 0)));
       }
       case 'expiry': {
         const band = this.p('band');
@@ -239,7 +345,7 @@ export class InventoryComponent {
   cols = computed(() => ({
     goods: ['plant', 'name', 'code', 'batch', 'matType', 'qty', 'value', 'statusTags', 'expiryDate', 'rsl', 'age', 'prio', 'action'],
     status: ['bu', 'plant', 'matType', 'code', 'name', 'batch', 'uom', 'unrestrictedQty', 'qualityQty', 'blockedQty', 'totalQty', 'uVal', 'qVal', 'bVal', 'value', 'age', 'blockReason'],
-    aging: ['name', 'code', 'matType', 'plant', 'batch', 'qty', 'value', 'statusTags', 'lying', 'age', 'bucket', 'prio', 'action'],
+    aging: ['name', 'code', 'matType', 'plant', 'batch', 'qty', 'value', 'statusTags', 'lying', 'age', 'bucket', 'prio', 'respFn', 'reqAction'],
     expiry: ['name', 'code', 'matType', 'plant', 'batch', 'qty', 'value', 'mfgDate', 'expiryDate', 'rsl', 'statusTags', 'action'],
     cons: ['name', 'code', 'dept', 'subCat', 'plant', 'qty', 'unitCost', 'value', 'lying', 'age', 'lastIssueDate', 'dsi', 'consStatus', 'action']
   } as Record<View, string[]>)[this.view()]);
@@ -269,7 +375,6 @@ export class InventoryComponent {
     return [['All', tot, r.length, 't-navy', ''], ['Unrestricted', sum(r, x => x.uVal), r.filter(x => x.unrestrictedQty > 0).length, 't-green', 'green'],
       ['Quality', sum(r, x => x.qVal), r.filter(x => x.qualityQty > 0).length, 't-amber', 'amber'], ['Blocked', sum(r, x => x.bVal), r.filter(x => x.blockedQty > 0).length, 't-red', 'red']] as [string, number, number, string, string][];
   });
-  bucketCards = computed(() => BUCKETS.map((b, i) => { const r = this.filteredAll().filter(x => x.bucket === b); return { b, i, v: sum(r, x => x.value), n: r.length }; }));
   bandCards = computed(() => { const t = this.t(); return ['Expired', '≤30', '31–90', '91–' + t.expiryDays].map((b, i) => { const r = this.filteredAll().filter(x => x.band === b); return { b, i, v: sum(r, x => x.value), n: r.length }; }); });
   deptCards = computed(() => DEPTS.map(dp => { const r = this.filteredAll().filter(x => x.dept === dp); return { dp, v: sum(r, x => x.value), n: r.length, idle: r.filter(x => x.consStatus === 'Long Lying' || x.consStatus === 'Non-Moving').length }; }));
   totals = computed(() => ({ v: sum(this.rows(), x => x.value), n: this.rows().length }));
@@ -313,5 +418,11 @@ export class InventoryComponent {
     const cat = detailCat !== 'All' ? detailCat : f.cat;
     const status = st !== 'All' ? st : f.status;
     this.api.download('/inventory/export', { ...f, cat, status }, 'stock_status.xlsx').subscribe();
+  }
+  exportAging() {
+    const f = this.scope.filter();
+    const agCat = this.agingCat();
+    const cat = agCat !== 'All' ? agCat : f.cat;
+    this.api.download('/inventory/export', { ...f, cat }, 'inventory_aging.xlsx').subscribe();
   }
 }

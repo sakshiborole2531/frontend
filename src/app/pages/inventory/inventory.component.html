@@ -1,4 +1,4 @@
-@if (view() === 'goods' || view() === 'status') {
+@if (view() === 'goods' || view() === 'status' || view() === 'aging') {
   <filter-bar [hideBuPlant]="true" [recordCountText]="recordCountText()"/>
   <div class="pagehead">
     <button type="button" class="backbtn" (click)="goBack()" title="Back">←</button>
@@ -131,13 +131,71 @@
     <div class="gap"></div>
   }
   @case ('aging') {
-    <div class="toolbar"><div class="seg-tabs">
-      <button [class.on]="p('lens') === 'All'" (click)="set({ lens: null })">All aged stock</button>
-      <button [class.on]="p('lens') === 'HV'" (click)="set({ lens: 'HV', bucket: null })">High-value + aged</button>
-      <button [class.on]="p('lens') === 'BR'" (click)="set({ lens: 'BR', bucket: null })">Blocked/restricted + aged</button></div></div>
-    <div class="cards">@for (b of bucketCards(); track b.b) {
-      <div class="card click" [class.t-red]="b.i >= 4" [class.t-amber]="b.i === 3" [class.sel]="p('bucket') === b.b" (click)="set({ bucket: p('bucket') === b.b ? null : b.b, lens: null })">
-        <div class="label">{{ b.b }} days</div><div class="value" [class.red]="b.i >= 4" [class.amber]="b.i === 3">{{ b.v | inr }}</div><div class="sub">{{ b.n }} records</div></div> }</div>
+    <div class="toolbar">
+      <div class="fgroup">
+        <label>Category</label>
+        <select [ngModel]="agingCat()" (ngModelChange)="set({ cat: $event })">
+          <option value="All">All categories</option>
+          <option value="Goods">All goods (excl. consumables)</option>
+          @for (c of cats; track c) { <option [value]="c">{{ c }}</option> }
+        </select>
+      </div>
+      <div class="fgroup">
+        <label>Management lens</label>
+        <div class="seg-tabs">
+          <button type="button" [class.on]="agingLens() === 'All'" (click)="set({ lens: null })">All aged stock</button>
+          <button type="button" [class.on]="agingLens() === 'HV'" (click)="set({ lens: 'HV', bucket: 'All' })">High-value + aged ({{ agingHvCount() }})</button>
+          <button type="button" [class.on]="agingLens() === 'BR'" (click)="set({ lens: 'BR', bucket: 'All' })">Blocked/restricted + aged ({{ agingBrCount() }})</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="cards">
+      @for (b of bucketCards(); track b.b) {
+        <div class="card click" [class.t-red]="b.i >= 4" [class.t-amber]="b.i === 3" [class.sel]="agingBucket() === b.b" (click)="set({ bucket: agingBucket() === b.b ? 'All' : b.b })">
+          <div class="label">{{ b.b }} days</div>
+          <div class="value" [class.red]="b.i >= 4" [class.amber]="b.i === 3">{{ b.v | inr }}</div>
+          <div class="sub">{{ b.n }} records · {{ b.share }}%</div>
+        </div>
+      }
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h2>Ageing Profile</h2>
+        <div class="desc">Value by bucket · click a bar to filter</div>
+        <div class="chartbox">
+          <canvas [chart]="agingChart()"></canvas>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Aged Value by Category (&gt;{{ t().agingDays }} days)</h2>
+        <div class="desc">Where aged inventory is lying</div>
+        <table class="plain">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th class="num">Batches</th>
+              <th class="num">Aged value</th>
+              <th class="num">Of which restricted</th>
+              <th class="num">High-value items</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of agingCatTableRows(); track r.c) {
+              <tr (click)="set({ cat: r.c, bucket: '>180' })" style="cursor:pointer" [class.sel]="agingCat() === r.c">
+                <td>{{ r.c }}</td>
+                <td class="num">{{ r.n }}</td>
+                <td class="num"><b>{{ r.v | inr }}</b></td>
+                <td class="num">{{ r.restrictedVal | inr }}</td>
+                <td class="num">{{ r.hvCount }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="gap"></div>
   }
   @case ('expiry') {
     <div class="cards">
@@ -175,6 +233,23 @@
       <span class="spacer"></span>
       <button type="button" class="btn secondary small" (click)="exportStatus()">Export CSV</button>
     </div>
+  } @else if (view() === 'aging') {
+    <h2>Aged Inventory — Management Detail</h2>
+    <div class="desc">
+      @if (agingLens() === 'HV') {
+        High-value (≥ {{ t().highValue | inr }}) and aged &gt;{{ t().agingDays }} days
+      } @else if (agingLens() === 'BR') {
+        Blocked / quality-restricted and aged &gt;{{ t().agingDays }} days
+      } @else {
+        Oldest first
+      }
+      @if (agingBucket() !== 'All') { · bucket {{ agingBucket() }} days }
+    </div>
+    <div class="toolbar">
+      <span class="hint">{{ totals().n }} records · {{ totals().v | inr }}</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary small" (click)="exportAging()">Export CSV</button>
+    </div>
   } @else {
     <div class="toolbar"><h2 style="margin:0">{{ view() === 'cons' ? 'Item-level Consumable Inventory' : view() === 'expiry' ? 'Expiry ≤' + t().expiryDays + ' Days — Monitoring View' : 'Detail' }}</h2>
       <span class="hint">{{ totals().n }} records · {{ totals().v | inr }}</span><span class="spacer"></span>
@@ -185,9 +260,9 @@
     <table mat-table [dataSource]="ds" matSort>
       <ng-container matColumnDef="bu"><th mat-header-cell *matHeaderCellDef mat-sort-header>BU</th><td mat-cell *matCellDef="let x">{{ x.bu }}</td></ng-container>
       <ng-container matColumnDef="plant"><th mat-header-cell *matHeaderCellDef mat-sort-header>Plant</th><td mat-cell *matCellDef="let x">{{ x.plant }}</td></ng-container>
-      <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef mat-sort-header>Description</th><td mat-cell *matCellDef="let x">{{ x.name }}</td></ng-container>
+      <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'aging' ? 'Material' : 'Description' }}</th><td mat-cell *matCellDef="let x">{{ x.name }}</td></ng-container>
       <ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef mat-sort-header>Code</th><td mat-cell *matCellDef="let x"><a (click)="$event.stopPropagation(); view() === 'goods' && set({ cat: x.matType, code: x.code })">{{ x.code }}</a></td></ng-container>
-      <ng-container matColumnDef="batch"><th mat-header-cell *matHeaderCellDef mat-sort-header>Batch</th><td mat-cell *matCellDef="let x">{{ x.batch || '–' }}</td></ng-container>
+      <ng-container matColumnDef="batch"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'aging' ? 'Batch / Lot' : 'Batch' }}</th><td mat-cell *matCellDef="let x">{{ x.batch || '–' }}</td></ng-container>
       <ng-container matColumnDef="uom"><th mat-header-cell *matHeaderCellDef mat-sort-header>UOM</th><td mat-cell *matCellDef="let x">{{ x.uom || '–' }}</td></ng-container>
       <ng-container matColumnDef="matType"><th mat-header-cell *matHeaderCellDef mat-sort-header>Category</th><td mat-cell *matCellDef="let x"><span class="tag mat" [title]="x.matType">{{ short[x.matType] }}</span>{{ x.dept && view() !== 'status' ? ' ' + x.dept : '' }}</td></ng-container>
       <ng-container matColumnDef="dept"><th mat-header-cell *matHeaderCellDef mat-sort-header>Department</th><td mat-cell *matCellDef="let x">{{ x.dept }}</td></ng-container>
@@ -214,6 +289,12 @@
       <ng-container matColumnDef="consStatus"><th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th><td mat-cell *matCellDef="let x"><span class="tag {{ consClass(x.consStatus) }}">{{ x.consStatus }}</span></td></ng-container>
       <ng-container matColumnDef="blockReason"><th mat-header-cell *matHeaderCellDef>Block reason / remarks</th><td mat-cell *matCellDef="let x">@if (x.blockedQty > 0) {<span class="tag bad">{{ x.blockReason || 'Not specified' }}</span>} @else { {{ x.remarks }} }</td></ng-container>
       <ng-container matColumnDef="prio"><th mat-header-cell *matHeaderCellDef mat-sort-header>Priority</th><td mat-cell *matCellDef="let x"><prio-tag [p]="x.prio"/></td></ng-container>
+      <ng-container matColumnDef="respFn"><th mat-header-cell *matHeaderCellDef>Responsible function</th><td mat-cell *matCellDef="let x">
+        @if (actionOf(x); as a) { {{ a.functionName }}{{ a.person ? ' — ' + a.person : '' }} }
+        @else { <span class="hint">{{ defaultFn(x) }} (suggested)</span> }</td></ng-container>
+      <ng-container matColumnDef="reqAction"><th mat-header-cell *matHeaderCellDef>Required action</th><td mat-cell *matCellDef="let x" class="wrap">
+        @if (actionOf(x); as a) { <span class="wrap">{{ a.plan || a.actionType }}</span> }
+        @else if (x.prio && auth.can('action.create')) { <button type="button" class="btn small" (click)="assign(x, $event)">Assign action</button> } @else { – }</td></ng-container>
       <ng-container matColumnDef="action"><th mat-header-cell *matHeaderCellDef>Action</th><td mat-cell *matCellDef="let x" class="wrap">
         @if (actionOf(x); as a) { <span class="wrap">{{ a.plan }}</span> <span class="hint">({{ a.functionName }}, {{ a.targetDate | dt }})</span> }
         @else if (realFlags(x.flags).length && auth.can('action.create')) { <button class="btn small" (click)="assign(x, $event)">Assign</button> } @else { – }</td></ng-container>
