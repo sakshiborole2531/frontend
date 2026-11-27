@@ -1,20 +1,134 @@
-<div class="pagehead"><div><div class="eb"><span class="scopetag">{{ scope.path().join(' › ') }}</span>Inventory</div><h2>{{ page()[0] }}</h2><div class="q">{{ page()[1] }}</div></div></div>
-<filter-bar/>
+@if (view() === 'goods' || view() === 'status') {
+  <filter-bar [hideBuPlant]="true" [recordCountText]="recordCountText()"/>
+  <div class="pagehead">
+    <button type="button" class="backbtn" (click)="goBack()" title="Back">←</button>
+    <div>
+      <div class="eb"><span class="scopetag"><ic n="building" [size]="12"/>{{ scope.path().join(' › ') }}</span>Inventory</div>
+      <h2>{{ page()[0] }}@if (scope.level() !== 'org') { <span class="h2scope">— {{ scope.level() === 'bu' ? scope.filter().bu : scope.filter().plant }}</span> }</h2>
+      <div class="q">{{ page()[1] }}</div>
+    </div>
+  </div>
+} @else {
+  <div class="pagehead"><div><div class="eb"><span class="scopetag">{{ scope.path().join(' › ') }}</span>Inventory</div><h2>{{ page()[0] }}</h2><div class="q">{{ page()[1] }}</div></div></div>
+  <filter-bar/>
+}
 
 @switch (view()) {
   @case ('goods') {
+    <div class="toolbar">
+      <div class="crumbs">
+        <a (click)="set({ cat: null, code: null })">Total Inventory</a>
+        @if (p('cat') !== 'All') {
+          <span class="sep">›</span>
+          @if (p('code', '')) {
+            <a (click)="set({ cat: p('cat'), code: null })">{{ p('cat') }}</a>
+            <span class="sep">›</span><b>{{ p('code', '') }}</b>
+          } @else {
+            <b>{{ p('cat') }}</b>
+          }
+        }
+      </div>
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary small" (click)="exportGoods()">Export CSV</button>
+    </div>
+
     @if (p('cat') === 'All') {
-      <div class="panel"><h2>Inventory by Category</h2><div class="desc">Click a category to see its batches. Consumables are covered under Consumables in the menu.</div>
-        <div class="tablewrap"><table><thead><tr><th>Category</th><th class="num">Materials</th><th class="num">Batches</th><th class="num">Unrestricted ₹</th><th class="num">Quality ₹</th><th class="num">Blocked ₹</th><th class="num">Total value</th><th class="num">Aged ₹</th><th class="num">Expiry ≤{{ t().expiryDays }}d ₹</th></tr></thead><tbody>
-          @for (r of catRows(); track r.c) { <tr (click)="set({ cat: r.c })" style="cursor:pointer"><td><span class="tag mat">{{ short[r.c] }}</span> <b>{{ r.c }}</b></td><td class="num">{{ r.mats }}</td><td class="num">{{ r.n }}</td><td class="num">{{ r.u | inr }}</td><td class="num">{{ r.q | inr }}</td><td class="num" style="color:var(--red)">{{ r.b | inr }}</td><td class="num"><b>{{ r.v | inr }}</b></td><td class="num">{{ r.aged | inr }}</td><td class="num">{{ r.exp | inr }}</td></tr> }
-        </tbody></table></div></div>
-    } @else {
-      <div class="crumbs"><a (click)="set({ cat: null, code: null })">Total Inventory</a><span class="sep">›</span><b>{{ p('cat') }}</b>@if (p('code', '')) {<span class="sep">›</span><b>{{ p('code', '') }}</b>}</div>
+      <div class="panel">
+        <h2>Inventory by Category</h2>
+        <div class="desc">Click a category to see its materials. Consumables are covered under Consumables in the menu.</div>
+        <div class="tablewrap cat-tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th class="num">Materials</th>
+                <th class="num">Batches</th>
+                <th class="num">Unrestricted ₹</th>
+                <th class="num">Quality ₹</th>
+                <th class="num">Blocked ₹</th>
+                <th class="num">Total value</th>
+                <th class="num">Aged &gt;{{ t().agingDays }}d ₹</th>
+                <th class="num">Expiry ≤{{ t().expiryDays }}d ₹</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (r of catRows(); track r.c) {
+                <tr (click)="set({ cat: r.c, code: null })" style="cursor:pointer">
+                  <td><span class="tag mat">{{ short[r.c] }}</span> <b>{{ r.c }}</b></td>
+                  <td class="num">{{ r.mats }}</td>
+                  <td class="num">{{ r.n }}</td>
+                  <td class="num">{{ r.u | inr }}</td>
+                  <td class="num">{{ r.q | inr }}</td>
+                  <td class="num" style="color:var(--red)">{{ r.b | inr }}</td>
+                  <td class="num"><b>{{ r.v | inr }}</b></td>
+                  <td class="num">{{ r.aged | inr }}</td>
+                  <td class="num">{{ r.exp | inr }}</td>
+                </tr>
+              }
+              <tr class="totrow">
+                <td>Total goods</td>
+                <td class="num">{{ catTotals().mats }}</td>
+                <td class="num">{{ catTotals().n }}</td>
+                <td class="num">{{ catTotals().u | inr }}</td>
+                <td class="num">{{ catTotals().q | inr }}</td>
+                <td class="num">{{ catTotals().b | inr }}</td>
+                <td class="num">{{ catTotals().v | inr }}</td>
+                <td class="num">{{ catTotals().aged | inr }}</td>
+                <td class="num">{{ catTotals().exp | inr }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     }
   }
   @case ('status') {
-    <div class="cards">@for (c of statusCards(); track c[0]) {
-      <div class="card click {{ c[3] }}" [class.sel]="p('st') === c[0]" (click)="set({ st: c[0] })"><div class="label">{{ c[0] === 'All' ? 'All stock' : c[0] + ' stock' }}</div><div class="value {{ c[4] }}">{{ c[1] | inr }}</div><div class="sub">{{ c[2] }} batches · {{ pct(c[1], statusCards()[0][1]).toFixed(0) }}% of value</div></div> }</div>
+    <div class="cards">
+      @for (c of statusCards(); track c[0]) {
+        <div class="card click {{ c[3] }}" [class.sel]="p('st') === c[0]" (click)="set({ st: c[0] })">
+          <div class="label">{{ c[0] === 'All' ? 'All stock' : c[0] + ' stock' }}</div>
+          <div class="value {{ c[4] }}">{{ c[1] | inr }}</div>
+          <div class="sub">{{ c[2] }} batches · {{ pct(c[1], statusCards()[0][1]).toFixed(0) }}% of value</div>
+        </div>
+      }
+    </div>
+
+    <div class="grid2">
+      <div class="panel">
+        <h2>Status-wise Value by Category</h2>
+        <div class="desc">Unrestricted = available for use · Quality = under inspection · Blocked = restricted</div>
+        <div class="chartbox">
+          <canvas [chart]="statusChart()"></canvas>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>Status-wise Quantity &amp; Value</h2>
+        <div class="desc">Totals for the current category scope</div>
+        <table class="plain">
+          <thead>
+            <tr>
+              <th>Category</th>
+              <th class="num">Unrestricted ₹</th>
+              <th class="num">Quality ₹</th>
+              <th class="num">Blocked ₹</th>
+              <th class="num">Total ₹</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of statusCatRows(); track r.c) {
+              <tr (click)="set({ cat: r.c })" style="cursor:pointer" [class.sel]="p('cat') === r.c">
+                <td>{{ r.c }}</td>
+                <td class="num">{{ r.u | inr }}</td>
+                <td class="num">{{ r.q | inr }}</td>
+                <td class="num">{{ r.b | inr }}</td>
+                <td class="num"><b>{{ r.v | inr }}</b></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="gap"></div>
   }
   @case ('aging') {
     <div class="toolbar"><div class="seg-tabs">
@@ -44,29 +158,50 @@
   }
 }
 
+@if (view() !== 'goods' || p('cat') !== 'All') {
 <div class="panel">
-  <div class="toolbar"><h2 style="margin:0">{{ view() === 'cons' ? 'Item-level Consumable Inventory' : view() === 'expiry' ? 'Expiry ≤' + t().expiryDays + ' Days — Monitoring View' : 'Detail' }}</h2>
-    <span class="hint">{{ totals().n }} records · {{ totals().v | inr }}</span><span class="spacer"></span>
-    @if (auth.can('export.data')) { <button class="btn secondary small" (click)="export()">Export Excel</button> }</div>
+  @if (view() === 'status') {
+    <h2 class="status-detail-head">{{ p('st') === 'All' ? 'All' : p('st') }} Stock — Detail</h2>
+    <div class="toolbar">
+      <div class="fgroup">
+        <label>Category</label>
+        <select [ngModel]="p('cat')" (ngModelChange)="set({ cat: $event === 'All' ? null : $event })">
+          <option value="All">All categories</option>
+          <option value="Goods">All goods (excl. consumables)</option>
+          @for (c of cats; track c) { <option [value]="c">{{ c }}</option> }
+        </select>
+      </div>
+      <span class="hint">{{ totals().n }} records</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary small" (click)="exportStatus()">Export CSV</button>
+    </div>
+  } @else {
+    <div class="toolbar"><h2 style="margin:0">{{ view() === 'cons' ? 'Item-level Consumable Inventory' : view() === 'expiry' ? 'Expiry ≤' + t().expiryDays + ' Days — Monitoring View' : 'Detail' }}</h2>
+      <span class="hint">{{ totals().n }} records · {{ totals().v | inr }}</span><span class="spacer"></span>
+      @if (auth.can('export.data')) { <button class="btn secondary small" (click)="export()">Export Excel</button> }</div>
+  }
   @if (loading()) { <div class="loading">Loading…</div> }
   <div class="tablewrap">
     <table mat-table [dataSource]="ds" matSort>
+      <ng-container matColumnDef="bu"><th mat-header-cell *matHeaderCellDef mat-sort-header>BU</th><td mat-cell *matCellDef="let x">{{ x.bu }}</td></ng-container>
       <ng-container matColumnDef="plant"><th mat-header-cell *matHeaderCellDef mat-sort-header>Plant</th><td mat-cell *matCellDef="let x">{{ x.plant }}</td></ng-container>
       <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef mat-sort-header>Description</th><td mat-cell *matCellDef="let x">{{ x.name }}</td></ng-container>
       <ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef mat-sort-header>Code</th><td mat-cell *matCellDef="let x"><a (click)="$event.stopPropagation(); view() === 'goods' && set({ cat: x.matType, code: x.code })">{{ x.code }}</a></td></ng-container>
       <ng-container matColumnDef="batch"><th mat-header-cell *matHeaderCellDef mat-sort-header>Batch</th><td mat-cell *matCellDef="let x">{{ x.batch || '–' }}</td></ng-container>
-      <ng-container matColumnDef="matType"><th mat-header-cell *matHeaderCellDef mat-sort-header>Category</th><td mat-cell *matCellDef="let x"><span class="tag mat" [title]="x.matType">{{ short[x.matType] }}</span>{{ x.dept ? ' ' + x.dept : '' }}</td></ng-container>
+      <ng-container matColumnDef="uom"><th mat-header-cell *matHeaderCellDef mat-sort-header>UOM</th><td mat-cell *matCellDef="let x">{{ x.uom || '–' }}</td></ng-container>
+      <ng-container matColumnDef="matType"><th mat-header-cell *matHeaderCellDef mat-sort-header>Category</th><td mat-cell *matCellDef="let x"><span class="tag mat" [title]="x.matType">{{ short[x.matType] }}</span>{{ x.dept && view() !== 'status' ? ' ' + x.dept : '' }}</td></ng-container>
       <ng-container matColumnDef="dept"><th mat-header-cell *matHeaderCellDef mat-sort-header>Department</th><td mat-cell *matCellDef="let x">{{ x.dept }}</td></ng-container>
       <ng-container matColumnDef="subCat"><th mat-header-cell *matHeaderCellDef>Sub-category</th><td mat-cell *matCellDef="let x">{{ x.subCat || '–' }}</td></ng-container>
       <ng-container matColumnDef="qty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.qty | qty }} {{ x.uom }}</td></ng-container>
-      <ng-container matColumnDef="unrestrictedQty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Unrestr. qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.unrestrictedQty | qty }}</td></ng-container>
+      <ng-container matColumnDef="totalQty"><th mat-header-cell *matHeaderCellDef mat-sort-header="qty" class="num">Total qty</th><td mat-cell *matCellDef="let x" class="num"><b>{{ x.qty | qty }}</b></td></ng-container>
+      <ng-container matColumnDef="unrestrictedQty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Unrestricted qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.unrestrictedQty | qty }}</td></ng-container>
       <ng-container matColumnDef="qualityQty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Quality qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.qualityQty | qty }}</td></ng-container>
       <ng-container matColumnDef="blockedQty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Blocked qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.blockedQty | qty }}</td></ng-container>
       <ng-container matColumnDef="unitCost"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Unit cost</th><td mat-cell *matCellDef="let x" class="num">{{ x.unitCost | inr }}</td></ng-container>
-      <ng-container matColumnDef="uVal"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Unrestr. ₹</th><td mat-cell *matCellDef="let x" class="num">{{ x.uVal | inr }}</td></ng-container>
+      <ng-container matColumnDef="uVal"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Unrestricted ₹</th><td mat-cell *matCellDef="let x" class="num">{{ x.uVal | inr }}</td></ng-container>
       <ng-container matColumnDef="qVal"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Quality ₹</th><td mat-cell *matCellDef="let x" class="num">{{ x.qVal | inr }}</td></ng-container>
       <ng-container matColumnDef="bVal"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Blocked ₹</th><td mat-cell *matCellDef="let x" class="num">{{ x.bVal | inr }}</td></ng-container>
-      <ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Value</th><td mat-cell *matCellDef="let x" class="num"><b>{{ x.value | inr }}</b></td></ng-container>
+      <ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">{{ view() === 'status' ? 'Total ₹' : 'Value' }}</th><td mat-cell *matCellDef="let x" class="num"><b>{{ x.value | inr }}</b></td></ng-container>
       <ng-container matColumnDef="statusTags"><th mat-header-cell *matHeaderCellDef>Stock status</th><td mat-cell *matCellDef="let x"><status-tags [x]="x"/></td></ng-container>
       <ng-container matColumnDef="mfgDate"><th mat-header-cell *matHeaderCellDef mat-sort-header>Mfg date</th><td mat-cell *matCellDef="let x">{{ x.mfgDate | dt }}</td></ng-container>
       <ng-container matColumnDef="expiryDate"><th mat-header-cell *matHeaderCellDef mat-sort-header>SLED/BBD</th><td mat-cell *matCellDef="let x">{{ x.expiryDate | dt }} <span class="hint">{{ x.expiryDate ? x.dateType : '' }}</span></td></ng-container>
@@ -89,3 +224,4 @@
   </div>
   <mat-paginator [pageSizeOptions]="[25, 50, 100, 500]" showFirstLastButtons></mat-paginator>
 </div>
+}
