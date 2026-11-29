@@ -1,4 +1,4 @@
-@if (view() === 'goods' || view() === 'status' || view() === 'aging') {
+@if (view() === 'goods' || view() === 'status' || view() === 'aging' || view() === 'expiry' || view() === 'cons') {
   <filter-bar [hideBuPlant]="true" [recordCountText]="recordCountText()"/>
   <div class="pagehead">
     <button type="button" class="backbtn" (click)="goBack()" title="Back">←</button>
@@ -199,20 +199,77 @@
   }
   @case ('expiry') {
     <div class="cards">
-      <div class="card click t-navy" [class.sel]="p('band') === 'All'" (click)="set({ band: null })"><div class="label">Total expiry ≤{{ t().expiryDays }} days</div><div class="value">{{ totals().v | inr }}</div><div class="sub">{{ totals().n }} batches</div></div>
-      @for (b of bandCards(); track b.b) { <div class="card click" [class.t-red]="b.i < 2" [class.t-amber]="b.i >= 2" [class.sel]="p('band') === b.b" (click)="set({ band: p('band') === b.b ? null : b.b })">
-        <div class="label">{{ b.b === 'Expired' ? 'Already expired' : b.b + ' days left' }}</div><div class="value" [class.red]="b.i < 2" [class.amber]="b.i >= 2">{{ b.v | inr }}</div><div class="sub">{{ b.n }} batches</div></div> }
-      <div class="card t-red"><div class="label">Without action plan</div><div class="value red">{{ noAction() }}</div><div class="sub">assign an owner</div></div>
+      <div class="card click t-navy" [class.sel]="p('band') === 'All'" (click)="set({ band: null })">
+        <div class="label">Total expiry ≤{{ t().expiryDays }} days</div>
+        <div class="value">{{ expiryTotal().v | inr }}</div>
+        <div class="sub">{{ expiryTotal().n }} batches</div>
+      </div>
+      @for (b of bandCards(); track b.b) {
+        <div class="card click" [class.t-red]="b.i < 2" [class.t-amber]="b.i >= 2" [class.sel]="p('band') === b.b" (click)="set({ band: p('band') === b.b ? null : b.b })">
+          <div class="label">{{ b.b === 'Expired' ? 'Already expired' : b.b + ' days left' }}</div>
+          <div class="value" [class.red]="b.i < 2" [class.amber]="b.i >= 2">{{ b.v | inr }}</div>
+          <div class="sub">{{ b.n }} batches</div>
+        </div>
+      }
+      <div class="card click t-red" (click)="goQueue()">
+        <div class="label">Without action plan</div>
+        <div class="value red">{{ expiryNoAction().n }}</div>
+        <div class="sub">{{ expiryNoAction().v | inr }} · assign owner</div>
+      </div>
     </div>
   }
   @case ('cons') {
     <div class="cards">
-      <div class="card click t-navy" [class.sel]="p('dept') === 'All'" (click)="set({ dept: null })"><div class="label">All departments</div><div class="value">{{ totals().v | inr }}</div><div class="sub">{{ totals().n }} items shown</div></div>
-      @for (c of deptCards(); track c.dp) { <div class="card click" [class.sel]="p('dept') === c.dp" (click)="set({ dept: p('dept') === c.dp ? null : c.dp })"><div class="label">{{ c.dp === 'QC' ? 'Quality Control (QC)' : c.dp }}</div><div class="value">{{ c.v | inr }}</div><div class="sub">{{ c.n }} items · <span [class.down]="c.idle" [class.up]="!c.idle">{{ c.idle }} idle</span></div></div> }
+      <div class="card click t-navy" [class.sel]="p('dept') === 'All'" (click)="set({ dept: null })">
+        <div class="label">All departments</div>
+        <div class="value">{{ consAllTotal().v | inr }}</div>
+        <div class="sub">{{ consAllTotal().n }} items</div>
+      </div>
+      @for (s of deptSummary(); track s.dp) {
+        <div class="card click" [class.sel]="p('dept') === s.dp" (click)="set({ dept: p('dept') === s.dp ? null : s.dp })" [title]="s.scope">
+          <div class="label">{{ s.dp === 'QC' ? 'Quality Control (QC)' : s.dp }}</div>
+          <div class="value">{{ s.v | inr }}</div>
+          <div class="sub">{{ s.n }} items · <span [class.down]="s.idle" [class.up]="!s.idle">{{ s.idle }} idle</span></div>
+        </div>
+      }
     </div>
-    <div class="toolbar"><div class="seg-tabs">
-      @for (o of [['All','All statuses'],['Idle','Long-lying or non-moving'],['LL365','Lying > ' + t().longLyingDays + ' d'],['A90','Aging > 90 d'],['A180','Aging > 180 d'],['Normal','Normal'],['Aging','Aging'],['Non-Moving','Non-Moving']]; track o[0]) {
-        <button [class.on]="p('cs') === o[0]" (click)="set({ cs: o[0] === 'All' ? null : o[0] })">{{ o[1] }}</button> }</div></div>
+    <div class="panel">
+      <h2>Department-wise Consumable Summary</h2>
+      <div class="desc">Five approved departments only · click a figure to drill to item level</div>
+      <div class="tablewrap" style="max-height:none">
+        <table>
+          <thead>
+            <tr>
+              <th>Department</th>
+              <th>Scope</th>
+              <th class="num">Items</th>
+              <th class="num">Total qty</th>
+              <th class="num">Stock value</th>
+              <th class="num">Aging &gt;90 d</th>
+              <th class="num">Aging &gt;180 d</th>
+              <th class="num">Long-lying &gt;{{ t().longLyingDays }} d</th>
+              <th class="num">Non-moving items</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (s of deptSummary(); track s.dp) {
+              <tr>
+                <td><a class="crumbs" (click)="set({ dept: s.dp, cs: null })" style="cursor:pointer;color:var(--blue);font-weight:700">{{ s.dp }}</a></td>
+                <td class="wrap hint">{{ s.scope }}</td>
+                <td class="num">{{ s.n }}</td>
+                <td class="num">{{ s.q | qty }}</td>
+                <td class="num"><b>{{ s.v | inr }}</b></td>
+                <td class="num" (click)="set({ dept: s.dp, cs: 'A90' })" style="cursor:pointer">{{ s.a90N }} · {{ s.a90V | inr }}</td>
+                <td class="num" (click)="set({ dept: s.dp, cs: 'A180' })" style="cursor:pointer">{{ s.a180N }} · {{ s.a180V | inr }}</td>
+                <td class="num" (click)="set({ dept: s.dp, cs: 'LL365' })" style="cursor:pointer" [style.color]="s.llN ? 'var(--red)' : 'inherit'">{{ s.llN }} · {{ s.llV | inr }}</td>
+                <td class="num" (click)="set({ dept: s.dp, cs: 'Non-Moving' })" style="cursor:pointer" [style.color]="s.nmN ? 'var(--red)' : 'inherit'">{{ s.nmN }}</td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </div>
+    <div class="gap"></div>
   }
 }
 
@@ -250,8 +307,136 @@
       <span class="spacer"></span>
       <button type="button" class="btn secondary small" (click)="exportAging()">Export CSV</button>
     </div>
+  } @else if (view() === 'expiry') {
+    <h2>Expiry ≤{{ t().expiryDays }} Days — Monitoring View</h2>
+    <div class="desc">Every batch with remaining shelf life ≤ {{ t().expiryDays }} days appears here automatically. Remaining days = Expiry/Retest date − today (recomputed daily).</div>
+    <div class="toolbar">
+      <div class="fgroup">
+        <label>Category</label>
+        <select [ngModel]="p('cat')" (ngModelChange)="set({ cat: $event === 'All' ? null : $event })">
+          <option value="All">All categories</option>
+          @for (c of cats; track c) { <option [value]="c">{{ c }}</option> }
+        </select>
+      </div>
+      <div class="fgroup">
+        <label>Stock status</label>
+        <select [ngModel]="p('st')" (ngModelChange)="set({ st: $event === 'All' ? null : $event })">
+          <option value="All">All</option>
+          <option value="Unrestricted">Unrestricted</option>
+          <option value="Quality">Quality</option>
+          <option value="Blocked">Blocked</option>
+        </select>
+      </div>
+      <div class="fgroup">
+        <label>Shelf-life band</label>
+        <select [ngModel]="p('band')" (ngModelChange)="set({ band: $event === 'All' ? null : $event })">
+          <option value="All">All bands</option>
+          <option value="Expired">Already Expired</option>
+          <option value="≤30">≤30 days</option>
+          <option value="31–90">31–90 days</option>
+          <option [value]="'91–' + t().expiryDays">91–{{ t().expiryDays }} days</option>
+        </select>
+      </div>
+      <span class="hint">{{ totals().n }} batches · {{ totals().v | inr }}</span>
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary small" (click)="exportExpiry()">Export CSV</button>
+    </div>
+  } @else if (view() === 'cons') {
+    <h2>Item-level Consumable Inventory{{ p('dept') !== 'All' ? ' — ' + p('dept') : '' }}</h2>
+    <div class="desc">Sorted by inventory age, oldest lying first · Inventory Age = today − Lying Since · Status: Normal / Aging (&gt;{{ t().consAgingDays }}d) / Long Lying (&gt;{{ t().longLyingDays }}d) / Non-Moving (no issue &gt;{{ t().nonMovingDays }}d)</div>
+    <div class="toolbar">
+      <div class="fgroup">
+        <label>Department</label>
+        <select [ngModel]="p('dept')" (ngModelChange)="set({ dept: $event === 'All' ? null : $event })">
+          <option value="All">All departments</option>
+          @for (dp of deptList(); track dp) { <option [value]="dp">{{ dp }}</option> }
+        </select>
+      </div>
+      <div class="fgroup">
+        <label>Status</label>
+        <select [ngModel]="p('cs')" (ngModelChange)="set({ cs: $event === 'All' ? null : $event })">
+          <option value="All">All statuses</option>
+          <option value="Normal">Normal</option>
+          <option value="Aging">Aging</option>
+          <option value="Long Lying">Long Lying</option>
+          <option value="Non-Moving">Non-Moving</option>
+          <option value="Idle">Long-lying or non-moving</option>
+          <option value="LL365">Lying &gt;{{ t().longLyingDays }} days</option>
+          <option value="A90">Aging &gt;90 days</option>
+          <option value="A180">Aging &gt;180 days</option>
+        </select>
+      </div>
+      <div class="fgroup">
+        <label>Stock value</label>
+        <select [ngModel]="p('vb')" (ngModelChange)="set({ vb: $event === 'All' ? null : $event })">
+          <option value="All">All values ({{ consVbCounts().All }})</option>
+          <option value="HV">High value (≥ {{ t().highValue | inr }}) ({{ consVbCounts().HV }})</option>
+          <option value="L1">≥ ₹1 L ({{ consVbCounts().L1 }})</option>
+          <option value="K25">₹25,000 – ₹1 L ({{ consVbCounts().K25 }})</option>
+          <option value="LOW">Below ₹25,000 ({{ consVbCounts().LOW }})</option>
+        </select>
+      </div>
+      <div class="fgroup">
+        <label>Min. value (₹ thousand)</label>
+        <input type="number" min="0" step="1" [ngModel]="p('minv', '')" (ngModelChange)="set({ minv: $event ? '' + $event : null })" placeholder="e.g. 50" style="width:120px">
+      </div>
+      <div class="fgroup">
+        <label>Value class (ABC)</label>
+        <select [ngModel]="p('abc')" (ngModelChange)="set({ abc: $event === 'All' ? null : $event })">
+          <option value="All">All classes</option>
+          <option value="A">A — top 70 % of value ({{ consAbcCounts().A }})</option>
+          <option value="B">B — next 20 % ({{ consAbcCounts().B }})</option>
+          <option value="C">C — last 10 % ({{ consAbcCounts().C }})</option>
+        </select>
+      </div>
+      <div class="fgroup">
+        <label>Show</label>
+        <select [ngModel]="p('top')" (ngModelChange)="set({ top: $event === 'All' ? null : $event })">
+          <option value="All">All items</option>
+          <option value="10">Top 10</option>
+          <option value="25">Top 25</option>
+          <option value="50">Top 50</option>
+        </select>
+      </div>
+      <div class="fgroup">
+        <label>Sort by</label>
+        <select [ngModel]="p('sort', 'age')" (ngModelChange)="set({ sort: $event === 'age' ? null : $event })">
+          <option value="age">Inventory age (oldest first)</option>
+          <option value="value">Stock value (highest first)</option>
+          <option value="unit">Unit cost (highest first)</option>
+          <option value="idle">Days without consumption</option>
+        </select>
+      </div>
+      @if (hasConsValueFilters()) {
+        <button type="button" class="btn ghost small" (click)="clearConsValueFilters()" style="align-self:flex-end">Clear value filters</button>
+      }
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary small" (click)="exportCons()" style="align-self:flex-end">Export CSV</button>
+    </div>
+    <div class="cvstrip">
+      <div>
+        <span>Showing</span>
+        <b>{{ consKpis().shown }}@if (consKpis().preTop > consKpis().shown) { of {{ consKpis().preTop }} } items</b>
+        <i>{{ consKpis().shownVal | inr }} · {{ consKpis().shownPct }}% of value in scope</i>
+      </div>
+      <div class="click" (click)="set({ vb: 'HV', abc: null, sort: 'value' })">
+        <span>High-value items (≥ {{ t().highValue | inr }})</span>
+        <b>{{ consKpis().hvN }} items · {{ consKpis().hvV | inr }}</b>
+        <i>{{ consKpis().hvPct }}% of consumable value</i>
+      </div>
+      <div class="click" (click)="set({ abc: 'A', vb: null, sort: 'value' })">
+        <span>Class A (Pareto)</span>
+        <b>{{ consKpis().aN }} of {{ consKpis().baseN }} items</b>
+        <i>carry {{ consKpis().aPct }}% of value</i>
+      </div>
+      <div>
+        <span>Idle high-cost</span>
+        <b>{{ consKpis().idleAN }} class-A items</b>
+        <i>{{ consKpis().idleAV | inr }} long-lying / non-moving</i>
+      </div>
+    </div>
   } @else {
-    <div class="toolbar"><h2 style="margin:0">{{ view() === 'cons' ? 'Item-level Consumable Inventory' : view() === 'expiry' ? 'Expiry ≤' + t().expiryDays + ' Days — Monitoring View' : 'Detail' }}</h2>
+    <div class="toolbar"><h2 style="margin:0">Detail</h2>
       <span class="hint">{{ totals().n }} records · {{ totals().v | inr }}</span><span class="spacer"></span>
       @if (auth.can('export.data')) { <button class="btn secondary small" (click)="export()">Export Excel</button> }</div>
   }
@@ -260,14 +445,15 @@
     <table mat-table [dataSource]="ds" matSort>
       <ng-container matColumnDef="bu"><th mat-header-cell *matHeaderCellDef mat-sort-header>BU</th><td mat-cell *matCellDef="let x">{{ x.bu }}</td></ng-container>
       <ng-container matColumnDef="plant"><th mat-header-cell *matHeaderCellDef mat-sort-header>Plant</th><td mat-cell *matCellDef="let x">{{ x.plant }}</td></ng-container>
-      <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'aging' ? 'Material' : 'Description' }}</th><td mat-cell *matCellDef="let x">{{ x.name }}</td></ng-container>
-      <ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef mat-sort-header>Code</th><td mat-cell *matCellDef="let x"><a (click)="$event.stopPropagation(); view() === 'goods' && set({ cat: x.matType, code: x.code })">{{ x.code }}</a></td></ng-container>
-      <ng-container matColumnDef="batch"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'aging' ? 'Batch / Lot' : 'Batch' }}</th><td mat-cell *matCellDef="let x">{{ x.batch || '–' }}</td></ng-container>
+      <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'aging' ? 'Material' : view() === 'expiry' ? 'Material description' : view() === 'cons' ? 'Item description' : 'Description' }}</th><td mat-cell *matCellDef="let x">{{ x.name }}</td></ng-container>
+      <ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'expiry' || view() === 'cons' ? 'Material code' : 'Code' }}</th><td mat-cell *matCellDef="let x"><a (click)="$event.stopPropagation(); view() === 'goods' && set({ cat: x.matType, code: x.code })">{{ x.code }}</a></td></ng-container>
+      <ng-container matColumnDef="batch"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'aging' || view() === 'expiry' ? 'Batch / Lot' : 'Batch' }}</th><td mat-cell *matCellDef="let x">{{ x.batch || '–' }}</td></ng-container>
       <ng-container matColumnDef="uom"><th mat-header-cell *matHeaderCellDef mat-sort-header>UOM</th><td mat-cell *matCellDef="let x">{{ x.uom || '–' }}</td></ng-container>
-      <ng-container matColumnDef="matType"><th mat-header-cell *matHeaderCellDef mat-sort-header>Category</th><td mat-cell *matCellDef="let x"><span class="tag mat" [title]="x.matType">{{ short[x.matType] }}</span>{{ x.dept && view() !== 'status' ? ' ' + x.dept : '' }}</td></ng-container>
+      <ng-container matColumnDef="matType"><th mat-header-cell *matHeaderCellDef mat-sort-header>Category</th><td mat-cell *matCellDef="let x"><span class="tag mat" [title]="x.matType">{{ short[x.matType] }}</span>{{ x.dept && view() !== 'status' && view() !== 'expiry' ? ' ' + x.dept : '' }}</td></ng-container>
       <ng-container matColumnDef="dept"><th mat-header-cell *matHeaderCellDef mat-sort-header>Department</th><td mat-cell *matCellDef="let x">{{ x.dept }}</td></ng-container>
       <ng-container matColumnDef="subCat"><th mat-header-cell *matHeaderCellDef>Sub-category</th><td mat-cell *matCellDef="let x">{{ x.subCat || '–' }}</td></ng-container>
-      <ng-container matColumnDef="qty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.qty | qty }} {{ x.uom }}</td></ng-container>
+      <ng-container matColumnDef="qty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">{{ view() === 'expiry' ? 'Quantity' : 'Qty' }}</th><td mat-cell *matCellDef="let x" class="num">{{ x.qty | qty }} {{ x.uom }}</td></ng-container>
+      <ng-container matColumnDef="currentStock"><th mat-header-cell *matHeaderCellDef mat-sort-header="qty" class="num">Current stock</th><td mat-cell *matCellDef="let x" class="num">{{ x.qty | qty }}</td></ng-container>
       <ng-container matColumnDef="totalQty"><th mat-header-cell *matHeaderCellDef mat-sort-header="qty" class="num">Total qty</th><td mat-cell *matCellDef="let x" class="num"><b>{{ x.qty | qty }}</b></td></ng-container>
       <ng-container matColumnDef="unrestrictedQty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Unrestricted qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.unrestrictedQty | qty }}</td></ng-container>
       <ng-container matColumnDef="qualityQty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Quality qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.qualityQty | qty }}</td></ng-container>
@@ -277,16 +463,24 @@
       <ng-container matColumnDef="qVal"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Quality ₹</th><td mat-cell *matCellDef="let x" class="num">{{ x.qVal | inr }}</td></ng-container>
       <ng-container matColumnDef="bVal"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Blocked ₹</th><td mat-cell *matCellDef="let x" class="num">{{ x.bVal | inr }}</td></ng-container>
       <ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">{{ view() === 'status' ? 'Total ₹' : 'Value' }}</th><td mat-cell *matCellDef="let x" class="num"><b>{{ x.value | inr }}</b></td></ng-container>
+      <ng-container matColumnDef="consValue"><th mat-header-cell *matHeaderCellDef mat-sort-header="value" class="num">Stock value</th><td mat-cell *matCellDef="let x" class="num"><b [style.color]="x.value >= t().highValue ? 'var(--red)' : ''">{{ x.value | inr }}</b></td></ng-container>
+      <ng-container matColumnDef="abcClass"><th mat-header-cell *matHeaderCellDef>Class</th><td mat-cell *matCellDef="let x"><span class="tag {{ consAbc().get(x.id) === 'A' ? 'bad' : consAbc().get(x.id) === 'B' ? 'warn' : 'mat' }}">{{ consAbc().get(x.id) || 'C' }}</span></td></ng-container>
       <ng-container matColumnDef="statusTags"><th mat-header-cell *matHeaderCellDef>Stock status</th><td mat-cell *matCellDef="let x"><status-tags [x]="x"/></td></ng-container>
+      <ng-container matColumnDef="receiptDate"><th mat-header-cell *matHeaderCellDef mat-sort-header>Receipt / GRN date</th><td mat-cell *matCellDef="let x">{{ x.receiptDate | dt }}</td></ng-container>
       <ng-container matColumnDef="mfgDate"><th mat-header-cell *matHeaderCellDef mat-sort-header>Mfg date</th><td mat-cell *matCellDef="let x">{{ x.mfgDate | dt }}</td></ng-container>
-      <ng-container matColumnDef="expiryDate"><th mat-header-cell *matHeaderCellDef mat-sort-header>SLED/BBD</th><td mat-cell *matCellDef="let x">{{ x.expiryDate | dt }} <span class="hint">{{ x.expiryDate ? x.dateType : '' }}</span></td></ng-container>
-      <ng-container matColumnDef="rsl"><th mat-header-cell *matHeaderCellDef mat-sort-header>Shelf life left</th><td mat-cell *matCellDef="let x"><days-pill [d]="x.rsl" kind="rsl"/></td></ng-container>
+      <ng-container matColumnDef="expiryDate"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'expiry' ? 'Expiry / Retest date' : 'SLED/BBD' }}</th><td mat-cell *matCellDef="let x">{{ x.expiryDate | dt }} <span class="hint">{{ x.expiryDate ? x.dateType : '' }}</span></td></ng-container>
+      <ng-container matColumnDef="rsl"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'expiry' ? 'Remaining days' : 'Shelf life left' }}</th><td mat-cell *matCellDef="let x"><days-pill [d]="x.rsl" kind="rsl"/></td></ng-container>
       <ng-container matColumnDef="lying"><th mat-header-cell *matHeaderCellDef mat-sort-header>Lying since</th><td mat-cell *matCellDef="let x">{{ x.lying | dt }}</td></ng-container>
-      <ng-container matColumnDef="age"><th mat-header-cell *matHeaderCellDef mat-sort-header>Age</th><td mat-cell *matCellDef="let x"><days-pill [d]="x.age"/></td></ng-container>
+      <ng-container matColumnDef="age"><th mat-header-cell *matHeaderCellDef mat-sort-header>{{ view() === 'cons' ? 'Inventory age' : 'Age' }}</th><td mat-cell *matCellDef="let x"><days-pill [d]="x.age"/></td></ng-container>
       <ng-container matColumnDef="bucket"><th mat-header-cell *matHeaderCellDef>Bucket</th><td mat-cell *matCellDef="let x">{{ x.bucket }}</td></ng-container>
       <ng-container matColumnDef="lastIssueDate"><th mat-header-cell *matHeaderCellDef mat-sort-header>Last issue</th><td mat-cell *matCellDef="let x">{{ x.lastIssueDate | dt }}</td></ng-container>
       <ng-container matColumnDef="dsi"><th mat-header-cell *matHeaderCellDef mat-sort-header>Days since issue</th><td mat-cell *matCellDef="let x">@if (x.dsi === null) {<span class="hint">no issue</span>} @else {<days-pill [d]="x.dsi"/>}</td></ng-container>
       <ng-container matColumnDef="consStatus"><th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th><td mat-cell *matCellDef="let x"><span class="tag {{ consClass(x.consStatus) }}">{{ x.consStatus }}</span></td></ng-container>
+      <ng-container matColumnDef="consAction"><th mat-header-cell *matHeaderCellDef>Action / remarks</th><td mat-cell *matCellDef="let x" class="wrap">
+        @if (actionOf(x); as a) { <span class="wrap">{{ a.plan || a.actionType }}</span> <span class="hint">({{ a.functionName }}, {{ a.targetDate | dt }})</span> }
+        @else if (x.remarks) { {{ x.remarks }} }
+        @else if (x.consStatus !== 'Normal' && auth.can('action.create')) { <button type="button" class="btn small" (click)="assign(x, $event)">Assign action</button> }
+        @else { – }</td></ng-container>
       <ng-container matColumnDef="blockReason"><th mat-header-cell *matHeaderCellDef>Block reason / remarks</th><td mat-cell *matCellDef="let x">@if (x.blockedQty > 0) {<span class="tag bad">{{ x.blockReason || 'Not specified' }}</span>} @else { {{ x.remarks }} }</td></ng-container>
       <ng-container matColumnDef="prio"><th mat-header-cell *matHeaderCellDef mat-sort-header>Priority</th><td mat-cell *matCellDef="let x"><prio-tag [p]="x.prio"/></td></ng-container>
       <ng-container matColumnDef="respFn"><th mat-header-cell *matHeaderCellDef>Responsible function</th><td mat-cell *matCellDef="let x">
@@ -295,6 +489,18 @@
       <ng-container matColumnDef="reqAction"><th mat-header-cell *matHeaderCellDef>Required action</th><td mat-cell *matCellDef="let x" class="wrap">
         @if (actionOf(x); as a) { <span class="wrap">{{ a.plan || a.actionType }}</span> }
         @else if (x.prio && auth.can('action.create')) { <button type="button" class="btn small" (click)="assign(x, $event)">Assign action</button> } @else { – }</td></ng-container>
+      <ng-container matColumnDef="actionPlan"><th mat-header-cell *matHeaderCellDef>Action plan</th><td mat-cell *matCellDef="let x" class="wrap">
+        @if (actionOf(x); as a) { <span class="wrap">{{ a.plan || a.actionType }}</span> }
+        @else { <span class="tag warn">Not assigned</span> }</td></ng-container>
+      <ng-container matColumnDef="responsible"><th mat-header-cell *matHeaderCellDef>Responsible</th><td mat-cell *matCellDef="let x">
+        @if (actionOf(x); as a) { {{ a.functionName }}{{ a.person ? ' — ' + a.person : '' }} }
+        @else { – }</td></ng-container>
+      <ng-container matColumnDef="targetDate"><th mat-header-cell *matHeaderCellDef>Target completion</th><td mat-cell *matCellDef="let x">
+        @if (actionOf(x); as a) { <span [style.color]="a.overdue ? 'var(--red)' : ''" [style.fontWeight]="a.overdue ? 700 : 400">{{ a.targetDate | dt }}</span> }
+        @else { – }</td></ng-container>
+      <ng-container matColumnDef="exAct"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let x">
+        @if (actionOf(x); as a) { @if (a.canUpdate) { <button type="button" class="btn secondary small" (click)="editAction(a, $event)">Update</button> } }
+        @else if (auth.can('action.create')) { <button type="button" class="btn small" (click)="assign(x, $event)">Assign</button> }</td></ng-container>
       <ng-container matColumnDef="action"><th mat-header-cell *matHeaderCellDef>Action</th><td mat-cell *matCellDef="let x" class="wrap">
         @if (actionOf(x); as a) { <span class="wrap">{{ a.plan }}</span> <span class="hint">({{ a.functionName }}, {{ a.targetDate | dt }})</span> }
         @else if (realFlags(x.flags).length && auth.can('action.create')) { <button class="btn small" (click)="assign(x, $event)">Assign</button> } @else { – }</td></ng-container>

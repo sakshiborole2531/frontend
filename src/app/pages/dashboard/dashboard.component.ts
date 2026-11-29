@@ -19,7 +19,8 @@ import { UI } from '../../shared/ui';
 /** Multilevel dashboard: Organization → Business Unit → Unit, organized by the operating philosophy. */
 @Component({
   standalone: true, imports: [FormsModule, MatTableModule, MatSortModule, MatPaginatorModule, ChartDirective, FilterBarComponent, ...UI],
-  templateUrl: './dashboard.component.html'
+  templateUrl: './dashboard.component.html',
+  styles: ['.dgrid3 > .panel, .grid2 > .panel { min-width: 0; } .cmptbl th, .cmptbl td { white-space: nowrap; }']
 })
 export class DashboardComponent {
   api = inject(ApiService); scope = inject(ScopeService); auth = inject(AuthService); private dlg = inject(MatDialog); private router = inject(Router);
@@ -124,6 +125,15 @@ export class DashboardComponent {
   }
   open(x: CalcItem) { this.dlg.open(RecordDialog, { data: { id: x.id }, width: '900px', maxWidth: '96vw' }); }
   assign(x: CalcItem, ev: Event) { ev.stopPropagation(); openActionForm(this.dlg, { item: x }); }
+  editAction(a: any) { if (a?.canUpdate) openActionForm(this.dlg, { action: a }); }
+  fnMaxLoad = computed(() => Math.max(1, ...(this.d()?.byFunction ?? []).map((r: any) => (r.open || 0) + (r.closed || 0))));
+  escClass(a: any): string {
+    if (a?.overdue) return 'bad';
+    const s = String(a?.escalation || '').toLowerCase();
+    if (s.includes('overdue') || s.includes('escalat') || s.includes('plant head') || s.includes('function head')) return 'bad';
+    if (s.includes('soon') || s.includes('due')) return 'warn';
+    return 'ok';
+  }
 
   // ---- register
   applyReg() {
@@ -145,6 +155,7 @@ export class DashboardComponent {
       .sort((a, b) => b.value - a.value);
   }
   setTab(t: string) { this.regTab.set(t); this.applyReg(); }
+  goReg(t: string) { this.regTab.set(t); this.applyReg(); document.getElementById('regPanel')?.scrollIntoView({ behavior: 'smooth' }); }
   exportReg() { this.api.download('/inventory/export', this.scope.filter(), 'inventory_register.xlsx').subscribe(); }
 
   // ---- charts

@@ -27,6 +27,14 @@ const PAGES: Record<View, [string, string]> = {
   cons: ['Consumables', 'Which consumables are lying for a long period, and which department owns them?']
 };
 
+const DEPT_SCOPE: Record<string, string> = {
+  Production: 'Consumables used for production operations',
+  Engineering: 'Mechanical, electrical, instrumentation, utility & maintenance consumables',
+  QC: 'Consumables used for QC / laboratory activities',
+  EHS: 'Consumables used for Environment, Health & Safety activities',
+  Other: 'Consumables not falling under the above four departments'
+};
+
 /** Inventory analysis pages (category drill-down, stock status, aging, expiry, consumables). */
 @Component({
   standalone: true,
@@ -330,14 +338,13 @@ export class InventoryComponent {
           .sort((x, y) => ((y.age ?? 0) - (x.age ?? 0)) || ((y.value ?? 0) - (x.value ?? 0)));
       }
       case 'expiry': {
-        const band = this.p('band');
-        return a.filter(x => x.rsl !== null && x.rsl <= t.expiryDays && (band === 'All' || x.band === band)).sort((x, y) => (x.rsl ?? 0) - (y.rsl ?? 0));
+        const band = this.p('band'), st = this.p('st');
+        return this.expiryScope()
+          .filter(x => (band === 'All' || x.band === band) && (st === 'All' || (x.statuses || []).includes(st)))
+          .sort((x, y) => (x.rsl ?? 0) - (y.rsl ?? 0));
       }
       case 'cons': {
-        const dept = this.p('dept'), cs = this.p('cs');
-        const fn: Record<string, (x: CalcItem) => boolean> = { All: () => true, Idle: x => x.consStatus === 'Long Lying' || x.consStatus === 'Non-Moving',
-          LL365: x => x.age !== null && x.age > t.longLyingDays, A90: x => (x.age ?? 0) > 90, A180: x => (x.age ?? 0) > 180 };
-        return a.filter(x => x.matType === 'Consumable' && (dept === 'All' || x.dept === dept) && (fn[cs] ? fn[cs](x) : x.consStatus === cs)).sort((x, y) => (y.age ?? -1) - (x.age ?? -1));
+        return this.consFilteredRows();
       }
     }
   });
@@ -346,8 +353,8 @@ export class InventoryComponent {
     goods: ['plant', 'name', 'code', 'batch', 'matType', 'qty', 'value', 'statusTags', 'expiryDate', 'rsl', 'age', 'prio', 'action'],
     status: ['bu', 'plant', 'matType', 'code', 'name', 'batch', 'uom', 'unrestrictedQty', 'qualityQty', 'blockedQty', 'totalQty', 'uVal', 'qVal', 'bVal', 'value', 'age', 'blockReason'],
     aging: ['name', 'code', 'matType', 'plant', 'batch', 'qty', 'value', 'statusTags', 'lying', 'age', 'bucket', 'prio', 'respFn', 'reqAction'],
-    expiry: ['name', 'code', 'matType', 'plant', 'batch', 'qty', 'value', 'mfgDate', 'expiryDate', 'rsl', 'statusTags', 'action'],
-    cons: ['name', 'code', 'dept', 'subCat', 'plant', 'qty', 'unitCost', 'value', 'lying', 'age', 'lastIssueDate', 'dsi', 'consStatus', 'action']
+    expiry: ['name', 'code', 'matType', 'plant', 'batch', 'qty', 'value', 'mfgDate', 'expiryDate', 'rsl', 'statusTags', 'actionPlan', 'responsible', 'targetDate', 'exAct'],
+    cons: ['name', 'code', 'dept', 'subCat', 'plant', 'uom', 'currentStock', 'unitCost', 'consValue', 'abcClass', 'receiptDate', 'lying', 'age', 'lastIssueDate', 'dsi', 'consStatus', 'consAction']
   } as Record<View, string[]>)[this.view()]);
 
   // ---------- cards
@@ -375,10 +382,169 @@ export class InventoryComponent {
     return [['All', tot, r.length, 't-navy', ''], ['Unrestricted', sum(r, x => x.uVal), r.filter(x => x.unrestrictedQty > 0).length, 't-green', 'green'],
       ['Quality', sum(r, x => x.qVal), r.filter(x => x.qualityQty > 0).length, 't-amber', 'amber'], ['Blocked', sum(r, x => x.bVal), r.filter(x => x.blockedQty > 0).length, 't-red', 'red']] as [string, number, number, string, string][];
   });
-  bandCards = computed(() => { const t = this.t(); return ['Expired', '≤30', '31–90', '91–' + t.expiryDays].map((b, i) => { const r = this.filteredAll().filter(x => x.band === b); return { b, i, v: sum(r, x => x.value), n: r.length }; }); });
+  expiryBaseAll = computed<CalcItem[]>(() => {
+    const e = this.t().expiryDays;
+    return this.filteredAll().filter(x => x.rsl !== null && x.rsl <= e);
+  });
+  expiryScope = computed<CalcItem[]>(() => {
+    const cat = this.p('cat');
+    return this.expiryBaseAll().filter(x => cat === 'All' || x.matType === cat);
+  });
+  expiryTotal = computed(() => ({ v: sum(this.expiryScope(), x => x.value), n: this.expiryScope().length }));
+  expiryNoAction = computed(() => {
+    const list = this.expiryScope().filter(x => !this.openKeys().has(x.itemKey));
+    return { n: list.length, v: sum(list, x => x.value) };
+  });
+  bandCards = computed(() => {
+    const t = this.t(), scope = this.expiryScope();
+    return ['Expired', '≤30', '31–90', '91–' + t.expiryDays].map((b, i) => {
+      const r = scope.filter(x => x.band === b);
+      return { b, i, v: sum(r, x => x.value), n: r.length };
+    });
+  });
+  deptScope = DEPT_SCOPE;
+  consAll = computed<CalcItem[]>(() => this.filteredAll().filter(x => x.matType === 'Consumable'));
+  consAllTotal = computed(() => ({ v: sum(this.consAll(), x => x.value), n: this.consAll().length }));
+  deptList = computed<string[]>(() => {
+    const m = this.scope.masters()?.departments;
+    return m && m.length ? m : [...DEPTS];
+  });
+  deptSummary = computed(() => {
+    const all = this.consAll(), t = this.t();
+    return this.deptList().map(dp => {
+      const r = all.filter(x => x.dept === dp);
+      const a90 = r.filter(x => (x.age ?? 0) > 90);
+      const a180 = r.filter(x => (x.age ?? 0) > 180);
+      const ll = r.filter(x => (x.age ?? 0) > t.longLyingDays);
+      const nm = r.filter(x => x.consStatus === 'Non-Moving');
+      return {
+        dp,
+        scope: DEPT_SCOPE[dp] || '',
+        n: r.length,
+        q: sum(r, x => x.qty),
+        v: sum(r, x => x.value),
+        idle: ll.length + nm.length,
+        a90N: a90.length, a90V: sum(a90, x => x.value),
+        a180N: a180.length, a180V: sum(a180, x => x.value),
+        llN: ll.length, llV: sum(ll, x => x.value),
+        nmN: nm.length
+      };
+    });
+  });
+
+  consBase = computed<CalcItem[]>(() => {
+    const all = this.consAll(), dept = this.p('dept'), cs = this.p('cs'), t = this.t();
+    const csFn: Record<string, (x: CalcItem) => boolean> = {
+      All: () => true,
+      Normal: x => x.consStatus === 'Normal',
+      Aging: x => x.consStatus === 'Aging',
+      'Long Lying': x => x.consStatus === 'Long Lying',
+      'Non-Moving': x => x.consStatus === 'Non-Moving',
+      Idle: x => x.consStatus === 'Long Lying' || x.consStatus === 'Non-Moving',
+      LL365: x => x.age !== null && x.age > t.longLyingDays,
+      A90: x => (x.age ?? 0) > 90,
+      A180: x => (x.age ?? 0) > 180
+    };
+    return all.filter(x => (dept === 'All' || x.dept === dept) && (csFn[cs] ? csFn[cs](x) : x.consStatus === cs));
+  });
+
+  consAbc = computed<Map<number, 'A' | 'B' | 'C'>>(() => {
+    const base = this.consBase();
+    const tot = sum(base, x => x.value);
+    const map = new Map<number, 'A' | 'B' | 'C'>();
+    let run = 0;
+    [...base].sort((a, b) => b.value - a.value).forEach(x => {
+      const before = run;
+      run += x.value;
+      map.set(x.id, !tot ? 'C' : before / tot < 0.70 ? 'A' : before / tot < 0.90 ? 'B' : 'C');
+    });
+    return map;
+  });
+
+  private matchesVb(x: CalcItem, vb: string): boolean {
+    const hv = this.t().highValue;
+    if (vb === 'HV') return x.value >= hv;
+    if (vb === 'L1') return x.value >= 100_000;
+    if (vb === 'K25') return x.value >= 25_000 && x.value < 100_000;
+    if (vb === 'LOW') return x.value < 25_000;
+    return true;
+  }
+
+  consVbCounts = computed(() => {
+    const base = this.consBase();
+    return {
+      All: base.length,
+      HV: base.filter(x => this.matchesVb(x, 'HV')).length,
+      L1: base.filter(x => this.matchesVb(x, 'L1')).length,
+      K25: base.filter(x => this.matchesVb(x, 'K25')).length,
+      LOW: base.filter(x => this.matchesVb(x, 'LOW')).length
+    };
+  });
+
+  consAbcCounts = computed(() => {
+    const base = this.consBase(), abc = this.consAbc();
+    return {
+      A: base.filter(x => abc.get(x.id) === 'A').length,
+      B: base.filter(x => abc.get(x.id) === 'B').length,
+      C: base.filter(x => abc.get(x.id) === 'C').length
+    };
+  });
+
+  consFilteredPreTop = computed<CalcItem[]>(() => {
+    const base = this.consBase(), abc = this.consAbc();
+    const vb = this.p('vb'), minv = Number(this.p('minv', '')) || 0, minVal = minv * 1000;
+    const abcF = this.p('abc'), sortKey = this.p('sort', 'age');
+    const list = base.filter(x =>
+      this.matchesVb(x, vb)
+      && (!minVal || x.value >= minVal)
+      && (abcF === 'All' || abc.get(x.id) === abcF)
+    );
+    const sorters: Record<string, (a: CalcItem, b: CalcItem) => number> = {
+      age: (a, b) => (b.age ?? -1) - (a.age ?? -1),
+      value: (a, b) => b.value - a.value,
+      unit: (a, b) => b.unitCost - a.unitCost,
+      idle: (a, b) => (b.idle ?? -1) - (a.idle ?? -1)
+    };
+    return [...list].sort(sorters[sortKey] || sorters['age']);
+  });
+
+  consFilteredRows = computed<CalcItem[]>(() => {
+    const pre = this.consFilteredPreTop();
+    const top = this.p('top');
+    return top !== 'All' && Number(top) > 0 ? pre.slice(0, Number(top)) : pre;
+  });
+
+  consKpis = computed(() => {
+    const base = this.consBase(), rows = this.consFilteredRows(), preTop = this.consFilteredPreTop().length;
+    const abc = this.consAbc(), hv = this.t().highValue;
+    const baseV = sum(base, x => x.value), rowsV = sum(rows, x => x.value);
+    const hvItems = base.filter(x => x.value >= hv);
+    const hvV = sum(hvItems, x => x.value);
+    const aItems = base.filter(x => abc.get(x.id) === 'A');
+    const aV = sum(aItems, x => x.value);
+    const idleA = base.filter(x => abc.get(x.id) === 'A' && (x.consStatus === 'Non-Moving' || x.consStatus === 'Long Lying'));
+    const idleAV = sum(idleA, x => x.value);
+    return {
+      shown: rows.length, preTop, shownVal: rowsV, shownPct: baseV ? Math.round(rowsV / baseV * 100) : 0,
+      hvN: hvItems.length, hvV, hvPct: baseV ? Math.round(hvV / baseV * 100) : 0,
+      aN: aItems.length, baseN: base.length, aPct: baseV ? Math.round(aV / baseV * 100) : 0,
+      idleAN: idleA.length, idleAV
+    };
+  });
+
+  hasConsValueFilters = computed(() =>
+    this.p('vb') !== 'All' || !!this.p('minv', '') || this.p('abc') !== 'All' || this.p('top') !== 'All'
+  );
+
+  clearConsValueFilters() {
+    this.set({ vb: null, minv: null, abc: null, top: null });
+  }
+
   deptCards = computed(() => DEPTS.map(dp => { const r = this.filteredAll().filter(x => x.dept === dp); return { dp, v: sum(r, x => x.value), n: r.length, idle: r.filter(x => x.consStatus === 'Long Lying' || x.consStatus === 'Non-Moving').length }; }));
   totals = computed(() => ({ v: sum(this.rows(), x => x.value), n: this.rows().length }));
   noAction = computed(() => this.rows().filter(x => !this.openKeys().has(x.itemKey)).length);
+
+  goQueue() { this.router.navigate(['/actions/queue']); }
 
   goBack() {
     if (this.view() === 'goods') {
@@ -401,6 +567,7 @@ export class InventoryComponent {
   set(q: Record<string, string | null>) { this.router.navigate([], { queryParams: q, queryParamsHandling: 'merge' }); }
   open(x: CalcItem) { this.dlg.open(RecordDialog, { data: { id: x.id }, width: '900px', maxWidth: '96vw' }); }
   assign(x: CalcItem, ev: Event) { ev.stopPropagation(); openActionForm(this.dlg, { item: x }); }
+  editAction(a: Action, ev: Event) { ev.stopPropagation(); openActionForm(this.dlg, { action: a }); }
   actionOf(x: CalcItem) { return this.openKeys().get(x.itemKey); }
   export() { this.api.download('/inventory/export', this.scope.filter(), 'inventory.xlsx').subscribe(); }
   exportGoods() {
@@ -424,5 +591,21 @@ export class InventoryComponent {
     const agCat = this.agingCat();
     const cat = agCat !== 'All' ? agCat : f.cat;
     this.api.download('/inventory/export', { ...f, cat }, 'inventory_aging.xlsx').subscribe();
+  }
+  exportExpiry() {
+    const f = this.scope.filter();
+    const exCat = this.p('cat');
+    const exSt = this.p('st');
+    const cat = exCat !== 'All' ? exCat : f.cat;
+    const status = exSt !== 'All' ? exSt : f.status;
+    this.api.download('/inventory/export', { ...f, cat, status }, `expiry_le_${this.t().expiryDays}_days.xlsx`).subscribe();
+  }
+  exportCons() {
+    const f = this.scope.filter();
+    const cDept = this.p('dept');
+    const dept = cDept !== 'All' ? cDept : f.dept;
+    const minv = Number(this.p('minv', '')) || 0;
+    const minValue = minv > 0 ? minv * 1000 : f.minValue;
+    this.api.download('/inventory/export', { ...f, cat: 'Consumable', dept, minValue }, 'consumables.xlsx').subscribe();
   }
 }
