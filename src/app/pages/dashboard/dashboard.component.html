@@ -248,31 +248,45 @@
   </tr>
 </tbody></table></div></div>
 
-<div class="dsec"><span class="dsn">5</span><div><h3>Material &amp; Batch Register</h3><p>Search, filter and drill down: material ? batch ? detailed record</p></div></div>
+<div class="dsec"><span class="dsn">5</span><div><h3>Material &amp; Batch Register</h3><p>Search, filter and drill down: material &#x2192; category / department &#x2192; batch / item &#x2192; detailed record</p></div></div>
 <div class="panel" id="regPanel">
   <div class="reghead">
-    <div class="fsel" style="height:36px;flex:1;min-width:240px;max-width:380px"><span class="ic"><ic n="search" [size]="16"/></span><input type="text" placeholder="Search material, batch, unit, storage location�" [ngModel]="regQ()" (ngModelChange)="regQ.set($event); applyReg()"></div>
+    <div class="fsel" style="height:36px;flex:1;min-width:240px;max-width:380px"><span class="ic"><ic n="search" [size]="16"/></span><input type="text" placeholder="Search material, batch, unit, storage location&#x2026;" [ngModel]="regQ()" (ngModelChange)="regQ.set($event); applyReg()"></div>
     <span style="flex:1"></span>
-    <div class="seg-tabs">@for (tb of [['all','All Inventory'],['aged','Aged & Slow'],['blocked','Blocked / QC'],['expiry','Expiry Risk'],['hv','High Value'],['fefo','FIFO / FEFO']]; track tb[0]) {
+    <div class="seg-tabs">@for (tb of [['all','All Inventory'],['aged','Aged &amp; Slow'],['blocked','Blocked / QC'],['expiry','Expiry Risk'],['hv','High Value'],['fefo','FIFO / FEFO']]; track tb[0]) {
       <button [class.on]="regTab() === tb[0]" (click)="setTab(tb[0])">{{ tb[1] }}</button> }</div>
     @if (auth.can('export.data')) { <button class="btn secondary small" (click)="exportReg()"><ic n="download" [size]="15"/> Export</button> }
   </div>
-  <div class="tablewrap" style="max-height:none">
-    <table mat-table [dataSource]="ds" matSort class="regtbl">
+  <div class="tablewrap" style="max-height:none;overflow-x:auto">
+    <table mat-table [dataSource]="ds" matSort class="regtbl" style="min-width:1200px">
       <ng-container matColumnDef="plant"><th mat-header-cell *matHeaderCellDef mat-sort-header>Plant / Site</th><td mat-cell *matCellDef="let x">{{ x.plant }}</td></ng-container>
-      <ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef mat-sort-header>Material / Batch</th><td mat-cell *matCellDef="let x"><b>{{ x.code }}</b> / {{ x.batch || '�' }}</td></ng-container>
+      <ng-container matColumnDef="code"><th mat-header-cell *matHeaderCellDef mat-sort-header>Material / Batch</th><td mat-cell *matCellDef="let x"><b>{{ x.code }}</b> / {{ x.batch || '&#x2013;' }}</td></ng-container>
       <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef mat-sort-header>Description</th><td mat-cell *matCellDef="let x">{{ x.name }}</td></ng-container>
       <ng-container matColumnDef="matType"><th mat-header-cell *matHeaderCellDef mat-sort-header>Category</th><td mat-cell *matCellDef="let x"><span class="tag mat" [title]="x.matType">{{ short[x.matType] }}</span></td></ng-container>
       <ng-container matColumnDef="qty"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Quantity</th><td mat-cell *matCellDef="let x" class="num">{{ x.qty | qty }}</td></ng-container>
-      <ng-container matColumnDef="uom"><th mat-header-cell *matHeaderCellDef>UOM</th><td mat-cell *matCellDef="let x">{{ x.uom || '�' }}</td></ng-container>
+      <ng-container matColumnDef="uom"><th mat-header-cell *matHeaderCellDef>UOM</th><td mat-cell *matCellDef="let x">{{ x.uom || '&#x2013;' }}</td></ng-container>
       <ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Value</th><td mat-cell *matCellDef="let x" class="num"><b>{{ x.value | inr }}</b></td></ng-container>
-      <ng-container matColumnDef="age"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Age (days)</th><td mat-cell *matCellDef="let x" class="num">{{ x.age ?? '�' }}</td></ng-container>
-      <ng-container matColumnDef="rsl"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Expiry (days)</th><td mat-cell *matCellDef="let x" class="num" [style.color]="x.rsl !== null && x.rsl <= 30 ? 'var(--red)' : x.rsl !== null && x.rsl <= 90 ? 'var(--amber)' : ''">{{ x.rsl ?? '�' }}</td></ng-container>
+      <ng-container matColumnDef="age"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Age (days)</th><td mat-cell *matCellDef="let x" class="num">{{ x.age ?? '&#x2013;' }}</td></ng-container>
+      <ng-container matColumnDef="rsl"><th mat-header-cell *matHeaderCellDef mat-sort-header class="num">Expiry (days)</th><td mat-cell *matCellDef="let x" class="num" [style.color]="x.rsl !== null &amp;&amp; x.rsl &lt;= 30 ? 'var(--red)' : x.rsl !== null &amp;&amp; x.rsl &lt;= 90 ? 'var(--amber)' : ''">{{ x.rsl ?? '&#x2013;' }}</td></ng-container>
       <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef mat-sort-header>Status</th><td mat-cell *matCellDef="let x"><span class="dotst {{ invStatus(x)[1] }}"></span>{{ invStatus(x)[0] }}</td></ng-container>
       <ng-container matColumnDef="movement"><th mat-header-cell *matHeaderCellDef mat-sort-header>Movement</th><td mat-cell *matCellDef="let x"><span class="tx {{ x.movement === 'Non-moving' ? 'bad' : x.movement === 'Slow-moving' ? 'warn' : 'mute' }}">{{ x.movement }}</span></td></ng-container>
       <ng-container matColumnDef="fefo"><th mat-header-cell *matHeaderCellDef mat-sort-header>FIFO / FEFO</th><td mat-cell *matCellDef="let x"><span class="tx {{ fefo(x) === 'FAIL' ? 'bad' : fefo(x) === 'OK' ? 'ok' : 'mute' }}">{{ fefo(x) === 'FAIL' ? 'FEFO Fail' : fefo(x) === 'OK' ? 'Compliant' : 'N/A' }}</span></td></ng-container>
-      <ng-container matColumnDef="prio"><th mat-header-cell *matHeaderCellDef mat-sort-header>Priority</th><td mat-cell *matCellDef="let x"><prio-tag [p]="x.prio"/></td></ng-container>
+      <ng-container matColumnDef="prio"><th mat-header-cell *matHeaderCellDef mat-sort-header>Action Priority</th><td mat-cell *matCellDef="let x"><prio-tag [p]="x.prio"/></td></ng-container>
+      <ng-container matColumnDef="f_plant"><th mat-header-cell *matHeaderCellDef><select [ngModel]="regPlant()" (ngModelChange)="regPlant.set($event);applyReg()"><option value="All">All</option>@for(p of regPlants();track p){<option>{{p}}</option>}</select></th></ng-container>
+      <ng-container matColumnDef="f_code"><th mat-header-cell *matHeaderCellDef><input type="text" [ngModel]="regCode()" (ngModelChange)="regCode.set($event);applyReg()" placeholder="Code / batch"></th></ng-container>
+      <ng-container matColumnDef="f_name"><th mat-header-cell *matHeaderCellDef><input type="text" [ngModel]="regDesc()" (ngModelChange)="regDesc.set($event);applyReg()" placeholder="Contains..."></th></ng-container>
+      <ng-container matColumnDef="f_matType"><th mat-header-cell *matHeaderCellDef><select [ngModel]="regCat()" (ngModelChange)="regCat.set($event);applyReg()"><option value="All">All</option>@for(c of regCats2();track c){<option>{{c}}</option>}</select></th></ng-container>
+      <ng-container matColumnDef="f_qty"><th mat-header-cell *matHeaderCellDef class="num"><input type="number" [ngModel]="regMinQty()" (ngModelChange)="regMinQty.set($event?.toString()??'');applyReg()" placeholder="&#x2265; qty" style="width:70px"></th></ng-container>
+      <ng-container matColumnDef="f_uom"><th mat-header-cell *matHeaderCellDef><select [ngModel]="regUom()" (ngModelChange)="regUom.set($event);applyReg()"><option value="All">All</option>@for(u of regUoms2();track u){<option>{{u}}</option>}</select></th></ng-container>
+      <ng-container matColumnDef="f_value"><th mat-header-cell *matHeaderCellDef class="num"><select [ngModel]="regValueBand()" (ngModelChange)="regValueBand.set($event);applyReg()"><option value="All">All</option><option value="HV">High value</option><option value="L1">&#x2265; &#x20B9;1 L</option></select></th></ng-container>
+      <ng-container matColumnDef="f_age"><th mat-header-cell *matHeaderCellDef class="num"><select [ngModel]="regAgeBand()" (ngModelChange)="regAgeBand.set($event);applyReg()"><option value="All">All</option><option value=">90">&gt;90d</option><option value=">180">&gt;180d</option><option value=">365">&gt;365d</option></select></th></ng-container>
+      <ng-container matColumnDef="f_rsl"><th mat-header-cell *matHeaderCellDef class="num"><select [ngModel]="regRslBand()" (ngModelChange)="regRslBand.set($event);applyReg()"><option value="All">All</option><option value="Expired">Expired</option><option value="&lt;=30">&#x2264;30d</option><option value="&lt;=90">&#x2264;90d</option></select></th></ng-container>
+      <ng-container matColumnDef="f_status"><th mat-header-cell *matHeaderCellDef><select [ngModel]="regStatus2()" (ngModelChange)="regStatus2.set($event);applyReg()"><option value="All">All</option><option>Available</option><option>QC Hold</option><option>Blocked</option></select></th></ng-container>
+      <ng-container matColumnDef="f_movement"><th mat-header-cell *matHeaderCellDef><select [ngModel]="regMovement2()" (ngModelChange)="regMovement2.set($event);applyReg()"><option value="All">All</option><option>Normal</option><option>Slow-moving</option><option>Non-moving</option></select></th></ng-container>
+      <ng-container matColumnDef="f_fefo"><th mat-header-cell *matHeaderCellDef><select [ngModel]="regFefo2()" (ngModelChange)="regFefo2.set($event);applyReg()"><option value="All">All</option><option value="OK">Compliant</option><option value="FAIL">FEFO Fail</option><option value="NA">N/A</option></select></th></ng-container>
+      <ng-container matColumnDef="f_prio"><th mat-header-cell *matHeaderCellDef><select [ngModel]="regPrio2()" (ngModelChange)="regPrio2.set($event);applyReg()"><option value="All">All</option><option value="Review">Review</option><option value="Routine">Routine</option><option value="P1">P1</option><option value="P2">P2</option><option value="P3">P3</option></select></th></ng-container>
       <tr mat-header-row *matHeaderRowDef="cols; sticky: true"></tr>
+      <tr mat-header-row *matHeaderRowDef="filterCols; sticky: true" class="regf"></tr>
       <tr mat-row *matRowDef="let x; columns: cols" (click)="open(x)" style="cursor:pointer"></tr>
       <tr class="mat-row" *matNoDataRow><td class="empty" [attr.colspan]="cols.length">No records match</td></tr>
     </table>

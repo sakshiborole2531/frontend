@@ -20,7 +20,7 @@ import { UI } from '../../shared/ui';
 @Component({
   standalone: true, imports: [FormsModule, MatTableModule, MatSortModule, MatPaginatorModule, ChartDirective, FilterBarComponent, ...UI],
   templateUrl: './dashboard.component.html',
-  styles: ['.dgrid3 > .panel, .grid2 > .panel { min-width: 0; } .cmptbl th, .cmptbl td { white-space: nowrap; }']
+  styles: ['.dgrid3 > .panel, .grid2 > .panel { min-width: 0; } .cmptbl th, .cmptbl td { white-space: nowrap; } .regtbl tr.regf th { background: var(--surface); padding: 4px 3px; } .regtbl tr.regf select, .regtbl tr.regf input { width: 100%; min-width: 56px; height: 26px; font-size: 11px; border: 1px solid var(--border); border-radius: 6px; padding: 0 4px; background: var(--surface); color: var(--text); box-sizing: border-box; }']
 })
 export class DashboardComponent {
   api = inject(ApiService); scope = inject(ScopeService); auth = inject(AuthService); private dlg = inject(MatDialog); private router = inject(Router);
@@ -33,6 +33,15 @@ export class DashboardComponent {
   fmtV = fmtV; pct = pct; invStatus = invStatus; realFlags = realFlags;
 
   cols = ['plant', 'code', 'name', 'matType', 'qty', 'uom', 'value', 'age', 'rsl', 'status', 'movement', 'fefo', 'prio'];
+  filterCols = ['f_plant','f_code','f_name','f_matType','f_qty','f_uom','f_value','f_age','f_rsl','f_status','f_movement','f_fefo','f_prio'];
+
+  // --- Register column-level filter signals ---
+  regPlant = signal('All'); regCode = signal(''); regDesc = signal(''); regCat = signal('All');
+  regMinQty = signal(''); regUom = signal('All'); regValueBand = signal('All'); regAgeBand = signal('All');
+  regRslBand = signal('All'); regStatus2 = signal('All'); regMovement2 = signal('All'); regFefo2 = signal('All'); regPrio2 = signal('All');
+  regPlants = computed(() => ['All', ...new Set(this.items().map((x: any) => x.plant).filter(Boolean))].sort() as string[]);
+  regCats2 = computed(() => ['All', ...new Set(this.items().map((x: any) => x.matType).filter(Boolean))].sort() as string[]);
+  regUoms2 = computed(() => ['All', ...new Set(this.items().map((x: any) => x.uom).filter(Boolean))].sort() as string[]);
   ds = new MatTableDataSource<CalcItem>([]);
   @ViewChild(MatSort) set sort(s: MatSort) { if (s) this.ds.sort = s; }
   @ViewChild(MatPaginator) set pager(p: MatPaginator) { if (p) this.ds.paginator = p; }
@@ -143,6 +152,12 @@ export class DashboardComponent {
       expiry: x => x.rsl !== null && x.rsl <= t.expiryDays, hv: x => x.value >= t.highValue, fefo: x => this.fefo(x) === 'FAIL'
     };
     const curF = this.scope.filter();
+    const rp = this.regPlant(), rc = this.regCode().toLowerCase().trim(),
+      rd = this.regDesc().toLowerCase().trim(), rcat = this.regCat(),
+      rqty = Number(this.regMinQty()) || 0, ruom = this.regUom(),
+      rvb = this.regValueBand(), rab = this.regAgeBand(), rrb = this.regRslBand(),
+      rst = this.regStatus2(), rmv = this.regMovement2(), rff = this.regFefo2(), rpr = this.regPrio2();
+    const hv = t.highValue ?? 500000;
     this.ds.data = this.items().filter(x => {
       if (!(f[tab] ?? f['all'])(x)) return false;
       if (curF.loc && curF.loc !== 'All' && x.storageLoc !== curF.loc) return false;
@@ -150,9 +165,37 @@ export class DashboardComponent {
       if (curF.from && (!x.receiptDate || x.receiptDate < curF.from)) return false;
       if (curF.to && (!x.receiptDate || x.receiptDate > curF.to)) return false;
       if (q && ![x.plant, x.code, x.batch, x.name, x.storageLoc, x.matType].join(' ').toLowerCase().includes(q)) return false;
+      if (rp !== 'All' && x.plant !== rp) return false;
+      if (rc && !((x.code ?? "") + " " + (x.batch ?? "")).toLowerCase().includes(rc)) return false;
+      if (rd && !(x.name ?? '').toLowerCase().includes(rd)) return false;
+      if (rcat !== 'All' && x.matType !== rcat) return false;
+      if (rqty > 0 && (x.qty ?? 0) < rqty) return false;
+      if (ruom !== 'All' && x.uom !== ruom) return false;
+      if (rvb === 'HV' && x.value < hv) return false;
+      if (rvb === 'L1' && x.value < 100000) return false;
+      if (rab === '>90' && (x.age == null || x.age <= 90)) return false;
+      if (rab === '>180' && (x.age == null || x.age <= 180)) return false;
+      if (rab === '>365' && (x.age == null || x.age <= 365)) return false;
+      if (rrb === 'Expired' && (x.rsl == null || x.rsl >= 0)) return false;
+      if (rrb === '<=30' && (x.rsl == null || x.rsl > 30)) return false;
+      if (rrb === '<=90' && (x.rsl == null || x.rsl > 90)) return false;
+      const xst = invStatus(x)[0];
+      if (rst !== 'All' && xst !== rst) return false;
+      if (rmv !== 'All' && x.movement !== rmv) return false;
+      const ff = this.fefo(x);
+      if (rff === 'OK' && ff !== 'OK') return false;
+      if (rff === 'FAIL' && ff !== 'FAIL') return false;
+      if (rff === 'NA' && ff !== 'NA') return false;
+      if (rpr !== 'All' && (x as any).prio !== rpr) return false;
       return true;
-    })
-      .sort((a, b) => b.value - a.value);
+    }).sort((a, b) => b.value - a.value);
+  }
+  clearRegColFilters() {
+    this.regPlant.set('All'); this.regCode.set(''); this.regDesc.set('');
+    this.regCat.set('All'); this.regMinQty.set(''); this.regUom.set('All');
+    this.regValueBand.set('All'); this.regAgeBand.set('All'); this.regRslBand.set('All');
+    this.regStatus2.set('All'); this.regMovement2.set('All'); this.regFefo2.set('All');
+    this.regPrio2.set('All'); this.applyReg();
   }
   setTab(t: string) { this.regTab.set(t); this.applyReg(); }
   goReg(t: string) { this.regTab.set(t); this.applyReg(); document.getElementById('regPanel')?.scrollIntoView({ behavior: 'smooth' }); }
