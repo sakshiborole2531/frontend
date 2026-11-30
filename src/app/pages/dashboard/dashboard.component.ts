@@ -108,6 +108,16 @@ export class DashboardComponent {
   t() { return this.d()?.thresholds ?? this.scope.thresholds(); }
   tot(): DashboardKpiTotals { return this.d()?.totals ?? EMPTY_DASHBOARD_TOTALS; }
 
+  /** Same record-count text as the inventory filter bar, derived from dashboard totals. */
+  recordCountText = computed<string>(() => {
+    const shown = Number(this.tot().batchCount ?? this.items().length ?? 0);
+    const total = Number(this.tot().totalBatchCount ?? shown);
+    const hidden = Number((this.d() as any)?.hiddenRecords ?? 0);
+    const inactivePlants = (this.scope.masters()?.plants ?? []).filter(p => p.active === false);
+    const suffix = hidden > 0 ? ` · ${hidden} hidden (inactive plant${inactivePlants.length > 1 ? 's' : ''})` : '';
+    return `${shown} of ${total} records${suffix}`;
+  });
+
   /** Separate consumable-only card models — never reuse Exceptions or Open Actions values. */
   consumableAgingKpi = computed<ConsumableAgingKpi>(() => this.tot().consumableAging ?? EMPTY_CONSUMABLE_KPI);
   consumablesLyingKpi = computed<ConsumablesLyingKpi>(() => this.tot().consumablesLying ?? EMPTY_CONSUMABLE_KPI);
