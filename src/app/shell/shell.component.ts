@@ -7,13 +7,14 @@ import { ScopeService } from '../core/scope.service';
 import { fmtDT, initials } from '../core/format';
 import { Ic } from '../shared/ui';
 
-interface NavItem { label: string; link: string; queryParams?: Record<string, string>; perm?: string | string[]; cnt?: () => number | string; red?: boolean; }
+interface NavItem { label: string; link: string; queryParams?: Record<string, string>; perm?: string | string[]; cnt?: () => number | string; red?: boolean; orange?: boolean; }
 interface NavGroup { label: string; icon: string; sec?: string; key?: string; link?: string; queryParams?: Record<string, string>; perm?: string | string[]; items?: NavItem[]; }
 
 /** Header + sidebar (organization tree and menu) in the original layout. */
 @Component({
   selector: 'app-shell', standalone: true, imports: [RouterOutlet, RouterLink, RouterLinkActive, Ic],
-  templateUrl: './shell.component.html'
+  templateUrl: './shell.component.html',
+  styles: ['.ssub .cnt.orange { background: var(--orange); color: #fff; }']
 })
 export class ShellComponent {
   auth = inject(AuthService); scope = inject(ScopeService); private router = inject(Router); private api = inject(ApiService);
@@ -23,6 +24,7 @@ export class ShellComponent {
   url = signal(this.router.url);
   dark = signal(document.documentElement.dataset['theme'] === 'dark');
   overdue = signal(0);
+  queueCount = signal(0);
   initials = computed(() => initials(this.auth.me()?.name));
   fmtDT = fmtDT;
 
@@ -52,9 +54,10 @@ export class ShellComponent {
     { label: 'Matrix View', icon: 'grid', link: '/matrix', perm: 'view.inventory' },
     { label: 'Year-wise Comparison', icon: 'chart', link: '/years', perm: 'view.years' },
     { label: 'Actions', icon: 'check', sec: 'Action & Reports', key: 'act', perm: 'view.actions', items: [
-      { label: 'Assign Owner', link: '/actions/queue' }, { label: 'Open Actions', link: '/actions/open', cnt: () => this.overdue() || '', red: true },
+      { label: 'Assign Owner', link: '/actions/queue', cnt: () => this.queueCount() || '', orange: true },
+      { label: 'Open Actions', link: '/actions/open', cnt: () => this.overdue() || '', red: true },
       { label: 'Closed', link: '/actions/closed' }] },
-    { label: 'Reports (PDF)', icon: 'file', link: '/reports', perm: 'view.inventory' },
+    { label: 'Reports (PDF)', icon: 'file', link: '/import', queryParams: { section: 'reports' }, perm: 'view.inventory' },
     { label: 'Configuration', icon: 'gear', sec: 'Setup', key: 'cfg', items: [
       { label: 'Masters', link: '/masters', perm: 'masters.edit' },
       { label: 'Import / Export', link: '/import', perm: ['import.data', 'export.data'] },
@@ -69,7 +72,13 @@ export class ShellComponent {
     this.scope.load();
     this.api.status().subscribe(s => this.auth.setIdle(s.idleMinutes));
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => { this.url.set(this.router.url); document.body.classList.remove('sideopen'); });
-    effect(() => { this.scope.version(); if (this.auth.can('view.actions')) this.api.actions().subscribe(a => this.overdue.set(a.filter(x => x.overdue).length)); });
+    effect(() => {
+      this.scope.version(); const f = this.scope.filter();
+      if (this.auth.can('view.actions')) {
+        this.api.actions().subscribe(a => this.overdue.set(a.filter(x => x.overdue && (f.bu === 'All' || x.bu === f.bu) && (f.plant === 'All' || x.plant === f.plant)).length));
+        this.api.queue('All').subscribe(q => this.queueCount.set(q.filter(z => (f.bu === 'All' || z.item.bu === f.bu) && (f.plant === 'All' || z.item.plant === f.plant)).length));
+      }
+    });
     effect(() => document.body.classList.toggle('sidemini', this.mini()));
     // Enforce scope authorization on login / refresh / change
     effect(() => {

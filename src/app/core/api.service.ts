@@ -3,14 +3,20 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of, switchMap, throwError, timeout } from 'rxjs';
 import {
   Action,
+  ApprovalLot,
+  ApprovalResult,
   AutomaticImportConfig,
   AutomaticImportHistoryEntry,
   AutomaticImportStatus,
   AutomaticImportStatusCode,
   CalcItem,
+  DataIssue,
+  DataQualityResponse,
   Filter,
+  LegacyDataIssue,
   Masters,
   Me,
+  RevokeResult,
   SidebarMasterData
 } from './models';
 
@@ -39,7 +45,28 @@ export class ApiService {
   item(id: number) { return this.get<CalcItem>('/inventory/' + id); }
   saveItem(id: number | null, body: unknown) { return id ? this.put<CalcItem>('/inventory/' + id, body) : this.post<CalcItem>('/inventory', body); }
   deleteItem(id: number) { return this.delete<void>('/inventory/' + id); }
-  dataIssues() { return this.get<{ id: number; code: string; batch: string; plant: string; issue: string }[]>('/inventory/data-issues'); }
+  /** Lightweight legacy exception feed — no exception re-sync, so large databases load reliably. */
+  dataIssues(): Observable<DataIssue[]> {
+    return this.get<LegacyDataIssue[]>('/inventory/data-issues').pipe(map(rows => rows.map(r => ({
+      ...r,
+      inventoryId: r.inventoryId ?? r.id,
+      exceptionId: r.exceptionId ?? r.id,
+      approved: (r.status || '').toUpperCase() === 'APPROVED'
+    }))));
+  }
+  dataQuality() { return this.get<DataQualityResponse>('/inventory/data-quality'); }
+  /** Lot-level approval history grouped by the existing backend. */
+  approvalLots(): Observable<ApprovalLot[]> {
+    return this.get<{ records?: ApprovalLot[] }>('/data-quality/approved-lots', { page: 0, size: 200 })
+      .pipe(map(r => r.records ?? []));
+  }
+  approveDataIssues(ids: number[], reason: string) {
+    return this.post<ApprovalResult>('/data-quality/exceptions/approve', { exceptionIds: ids, reason });
+  }
+  revokeApprovalLot(lot: string, reason = 'Revoked from Data Entry & Quality') {
+    return this.post<RevokeResult>('/data-quality/lots/revoke', { lot, reason });
+  }
+  clearInventory() { return this.http.delete<{ deleted: number }>(this.base + '/inventory', { params: this.params({ confirm: 'DELETE ALL' }) }); }
   importFile(file: File, format: string, mode: string, asOf: string | null, preview: boolean) {
     const fd = new FormData();
     fd.append('file', file, file.name);

@@ -1,46 +1,137 @@
-<div class="pagehead"><div><div class="eb">Configuration</div><h2>Data Entry &amp; Quality</h2><div class="q">Fix incomplete records and add or edit inventory manually</div></div></div>
+<div class="pagehead"><div><div class="eb">CONFIGURATION</div><h2>Data Entry &amp; Quality</h2><div class="q">Fix incomplete records and add or edit inventory manually</div></div></div>
+
+<div class="cards">
+  <div class="card">
+    <div class="label">RECORDS</div>
+    <div class="value">{{ summary() ? summary()!.records : '–' }}</div>
+    <div class="sub">{{ summary() ? summary()!.materials : '–' }} materials · {{ summary() ? summary()!.batches : '–' }} batches</div>
+  </div>
+  <div class="card" style="--acc:var(--orange)">
+    <div class="label">DATA EXCEPTIONS</div>
+    <div class="value amber">{{ summary() ? summary()!.exceptions : '–' }}</div>
+    <div class="sub">{{ summary() ? summary()!.exceptions : '–' }} exceptions requiring correction</div>
+  </div>
+  <div class="card" style="--acc:var(--green)">
+    <div class="label">CLEARED BY LOT APPROVAL</div>
+    <div class="value green">{{ summary() ? summary()!.cleared : '–' }}</div>
+    <div class="sub">{{ summary() ? summary()!.cleared : '–' }} approved lots</div>
+  </div>
+  <div class="card">
+    <div class="label">DATA SOURCE</div>
+    <div class="value data-source">{{ summary()!.sourceFileName || summary()!.dataSource || 'No import yet' }}<ic n="link" [size]="15" class="src-icon"></ic></div>
+    <div class="sub">{{ importInfo() }}</div>
+  </div>
+</div>
+@if (qualityLoading()) {<div class="glass-loading"><span class="loading-spinner"></span><span>Loading data quality…</span></div>}
+
 <div class="grid2">
   <div class="panel"><h2>Data Exceptions by Type</h2><div class="desc">Incomplete data weakens aging, expiry and value KPIs</div>
-    <table class="plain"><tbody>@for (g of groups(); track g[0]) {<tr><td><span class="tag warn">{{ g[0] }}</span></td><td class="num"><b>{{ g[1] }}</b></td></tr>}
-      @empty {<tr><td class="empty">No open data exceptions ✓</td></tr>}</tbody></table></div>
-  <div class="panel"><h2>Records to Fix ({{ issues().length }})</h2><div class="desc">Fix at source (SAP) or in the form below.</div>
-    <div class="tablewrap short"><table><thead><tr><th>Code</th><th>Batch</th><th>Plant</th><th>Issue</th><th></th></tr></thead><tbody>
-      @for (i of issues().slice(0, 300); track i.id + i.issue) {<tr><td>{{ i.code }}</td><td>{{ i.batch || '–' }}</td><td>{{ i.plant }}</td><td class="wrap"><span class="tag warn">{{ i.issue }}</span></td>
-        <td>@if (auth.can('data.edit')) {<button class="btn secondary small" (click)="edit(i.id)">Fix</button>}</td></tr>}
-      @empty {<tr><td colspan="5" class="empty">Nothing to fix ✓</td></tr>}</tbody></table></div></div>
+    <table class="plain"><tbody>@for (g of exceptionGroups(); track g[0]) {<tr class="exc-row" tabindex="0" title="Filter Records to Fix by this exception" (click)="filterByException(g[0])" (keydown.enter)="filterByException(g[0])"><td><span class="tag warn">{{ g[0] }}</span></td><td class="num"><b>{{ g[1] }}</b></td></tr>}
+      @empty {<tr><td class="empty">No open data exceptions ✓</td></tr>}</tbody></table>
+  </div>
+
+  <div class="panel" id="recordsPanel">
+    <div class="panelhead"><h2>Records to Fix ({{ unresolvedCount() }})</h2>
+      @if (auth.can('data.approve')) {<button class="btn small" [disabled]="selectedCount() === 0 || approving()" (click)="approveSelected()">@if (approving()) {<span class="loading-spinner sm"></span>}Approve selected</button>}
+    </div>
+    <div class="desc">Fix at source (SAP) or in the form below — or tick exceptions that are acceptable and clear them with lot approval.</div>
+    <div class="tools">
+      <label for="fixType">Exception Type</label>
+      <select id="fixType" [value]="exceptionTypeFilter()" (change)="setExceptionType($any($event.target).value)">
+        @for (t of exceptionTypeOptions(); track t) {<option [value]="t">{{ t === 'All' ? 'All exception types' : t }}</option>}
+      </select>
+      <label for="fixPlant">Plant</label>
+      <select id="fixPlant" [value]="plantFilter()" (change)="setPlant($any($event.target).value)">
+        @for (p of plantOptions(); track p) {<option [value]="p">{{ p }}</option>}
+      </select>
+      <label class="chk"><input type="checkbox" [checked]="showApproved()" (change)="setShowApproved($any($event.target).checked)"> Show approved</label>
+    </div>
+    @if (auth.can('data.approve')) {
+      <div class="tools">
+        <input class="reason" type="text" aria-label="Approval reason" placeholder="Approval reason (optional)" [value]="reason()" (input)="reason.set($any($event.target).value)">
+        @if (selectedCount()) {<span class="count-note">{{ selectedCount() }} selected</span><button class="btn secondary small" (click)="clearSelection()">Clear</button>}
+      </div>
+    }
+    @if (issuesLoading()) {
+      <div class="empty"><span class="loading-spinner sm"></span> Loading exceptions…</div>
+    } @else if (issuesError()) {
+      <div class="autherr">Unable to load exceptions. {{ issuesError() }} <button class="btn secondary small" (click)="loadIssues()">Retry</button></div>
+    } @else {
+      <div class="tablewrap short"><table>
+        <thead><tr><th><input type="checkbox" title="Select all" [checked]="allVisibleSelected()" (change)="toggleAll($any($event.target).checked)"></th><th>CODE</th><th>BATCH</th><th>PLANT</th><th>ISSUE</th><th>ACTION</th></tr></thead>
+        <tbody>
+          @for (i of pagedIssues(); track issueKey(i)) {
+          <tr><td>@if (i.approved) {<span class="tag ok" title="Approved">✓</span>} @else {<input type="checkbox" [checked]="isSelected(i)" (change)="toggleOne(i, $any($event.target).checked)">}</td>
+            <td>{{ i.code }}</td><td>{{ i.batch || '–' }}</td><td>{{ i.plant }}</td>
+            <td class="wrap"><span class="tag warn">{{ i.issue }}</span></td>
+            <td>@if (auth.can('data.edit')) {<button class="btn secondary small" (click)="edit(i.inventoryId, i)">Fix</button>}</td></tr>}
+          @empty {<tr><td colspan="6" class="empty">Nothing to fix ✓</td></tr>}
+        </tbody></table></div>
+      <mat-paginator [length]="visibleIssues().length" [pageIndex]="issuePageIndex()" [pageSize]="issuePageSize()" [pageSizeOptions]="[25, 50, 100]" (page)="onIssuePage($event)"></mat-paginator>
+    }
+  </div>
 </div>
+
+<div class="gap"></div>
+<div class="panel"><h2>Exception approval lots</h2>
+  <div class="desc">Lots of warnings / errors cleared with approval — from the list above or from an import file. Revoke a lot to show its exceptions again.</div>
+  @if (approvalsLoading()) {
+    <div class="empty"><span class="loading-spinner sm"></span> Loading approval lots…</div>
+  } @else if (approvalsError()) {
+    <div class="autherr">Unable to load approval lots. {{ approvalsError() }} <button class="btn secondary small" (click)="loadApprovals()">Retry</button></div>
+  } @else if (approvals().length) {
+    <div class="tablewrap short"><table class="plain"><thead><tr><th>LOT</th><th>SOURCE</th><th>EXCEPTIONS</th><th>REASON</th><th>REQUESTED</th><th>STATUS</th></tr></thead><tbody>
+      @for (a of approvals(); track a.id) {<tr>
+        <td>{{ a.batch || a.code || '–' }}</td>
+        <td class="wrap">{{ a.source || '–' }}</td>
+        <td class="wrap">{{ a.exception }}</td>
+        <td class="wrap">{{ a.reason || '–' }}</td>
+        <td>{{ a.requester || a.approver || '–' }}</td>
+        <td><span class="tag" [class.ok]="isApproved(a.status)" [class.revoked]="!isApproved(a.status)">{{ a.status }}</span>
+          @if (auth.can('data.approve') && isApproved(a.status)) {<button class="btn secondary small revoke-btn" [disabled]="revoking() === a.id" (click)="revoke(a)">@if (revoking() === a.id) {<span class="loading-spinner sm"></span>}Revoke</button>}
+        </td></tr>}
+    </tbody></table></div>
+  } @else {<div class="empty">No lots yet</div>}
+</div>
+
 @if (auth.can('data.edit')) {
 <div class="gap"></div>
-<div class="panel" id="entryPanel"><h2>{{ editing() ? 'Edit Record' : 'Add Inventory Record' }}</h2><div class="desc">Stock quantities follow SAP stock types: Unrestricted, Quality inspection, Blocked. Plants and storage locations come from Masters.</div>
+<div class="panel" id="entryPanel"><h2>{{ editing() ? 'Edit Record' : 'Add Inventory Record' }}</h2>
+  <div class="desc">Stock quantities follow SAP stock types: Unrestricted, Quality inspection, Blocked. Plants and storage locations come from Masters.</div>
   <form class="entry" [formGroup]="form" (ngSubmit)="save()">
     <div class="fgroup"><label>Plant *</label><select formControlName="plant"><option value="" disabled>Select…</option>@for (p of plants(); track p) {<option [value]="p">{{ p }}</option>}</select>@if (bad('plant')) {<div class="err">Plant is required</div>}</div>
-    <div class="fgroup"><label>Material category *</label><select formControlName="matType">@for (c of cats; track c) {<option [value]="c">{{ c }}</option>}</select></div>
-    <div class="fgroup"><label>Storage location</label><input type="text" formControlName="storageLoc" list="slocDL" placeholder="Select or type"><datalist id="slocDL">@for (s of slocs(); track s) {<option [value]="s"></option>}</datalist></div>
-    @if (isCons()) {<div class="fgroup"><label>Department *</label><select formControlName="dept">@for (d of depts; track d) {<option [value]="d">{{ d }}</option>}</select></div>} @else {<div></div>}
-    <div class="fgroup"><label>Material code *</label><input type="text" formControlName="code">@if (bad('code')) {<div class="err">Required, max 40 characters</div>}</div>
-    <div class="fgroup"><label>Material description *</label><input type="text" formControlName="name">@if (bad('name')) {<div class="err">Required</div>}</div>
+    <div class="fgroup"><label>Material Category *</label><select formControlName="matType">@for (c of cats(); track c) {<option [value]="c">{{ c }}</option>}</select></div>
+    <div class="fgroup"><label>Storage Location</label><input type="text" formControlName="storageLoc" list="slocDL" placeholder="Select or type"><datalist id="slocDL">@for (s of slocs(); track s) {<option [value]="s"></option>}</datalist></div>
+    <div class="fgroup"><label>Material Code *</label><input type="text" formControlName="code">@if (bad('code')) {<div class="err">Required, max 40 characters</div>}</div>
+
+    <div class="fgroup"><label>Material Description *</label><input type="text" formControlName="name">@if (bad('name')) {<div class="err">Required</div>}</div>
     <div class="fgroup"><label>Batch / Lot</label><input type="text" formControlName="batch"></div>
     <div class="fgroup"><label>UOM</label><input type="text" formControlName="uom" placeholder="KG / NOS / LTR"></div>
-    <div class="fgroup"><label>Unit cost (₹) *</label><input type="number" step="any" min="0" formControlName="unitCost">@if (bad('unitCost')) {<div class="err">Enter a cost ≥ 0</div>}</div>
-    <div class="fgroup"><label>Unrestricted qty</label><input type="number" step="any" min="0" formControlName="unrestrictedQty"></div>
-    <div class="fgroup"><label>Quality inspection qty</label><input type="number" step="any" min="0" formControlName="qualityQty"></div>
-    <div class="fgroup"><label>Blocked qty</label><input type="number" step="any" min="0" formControlName="blockedQty"></div>
-    <div class="fgroup"><label>Block reason</label><input type="text" formControlName="blockReason"></div>
-    @if (isCons()) {<div class="fgroup"><label>Sub-category</label><input type="text" formControlName="subCat" placeholder="e.g. Filters, Bearings"></div>}
-    <div class="fgroup"><label>GR posting date (in stock since)</label><input type="date" formControlName="receiptDate"></div>
-    <div class="fgroup"><label>Lying since (defaults to GR)</label><input type="date" formControlName="lyingSince"></div>
-    <div class="fgroup"><label>Last posting date (consumption)</label><input type="date" formControlName="lastIssueDate"></div>
-    <div class="fgroup"><label>Date of manufacture</label><input type="date" formControlName="mfgDate"></div>
-    <div class="fgroup"><label>SLED/BBD (expiry)</label><input type="date" formControlName="expiryDate"></div>
-    <div class="fgroup"><label>Date type</label><select formControlName="dateType"><option>Expiry</option><option>Retest</option></select></div>
+    <div class="fgroup"><label>Unit Cost (₹) *</label><input type="number" step="any" min="0" formControlName="unitCost">@if (bad('unitCost')) {<div class="err">Enter a cost ≥ 0</div>}</div>
+
+    <div class="fgroup"><label>Unrestricted Qty</label><input type="number" step="any" min="0" formControlName="unrestrictedQty"></div>
+    <div class="fgroup"><label>Quality Inspection Qty</label><input type="number" step="any" min="0" formControlName="qualityQty"></div>
+    <div class="fgroup"><label>Blocked Qty</label><input type="number" step="any" min="0" formControlName="blockedQty"></div>
+    <div class="fgroup"><label>Block Reason</label><input type="text" formControlName="blockReason"></div>
+
+    <div class="fgroup"><label>GR Posting Date (in stock since)</label><input type="date" formControlName="receiptDate"></div>
+    <div class="fgroup"><label>Lying Since (defaults to GR posting)</label><input type="date" formControlName="lyingSince"></div>
+    <div class="fgroup"><label>Last Posting Date (Consumption)</label><input type="date" formControlName="lastIssueDate"></div>
+    <div class="fgroup"><label>Date of Manufacture</label><input type="date" formControlName="mfgDate"></div>
+
+    <div class="fgroup"><label>SLED/BBD (Expiry)</label><input type="date" formControlName="expiryDate"></div>
+    <div class="fgroup"><label>Date Type</label><select formControlName="dateType"><option>Expiry</option><option>Retest</option></select></div>
     <div class="fgroup full"><label>Remarks</label><input type="text" formControlName="remarks"></div>
     @if (form.errors?.['expiryBeforeMfg']) {<div class="full err">SLED/BBD cannot be earlier than the Date of Manufacture.</div>}
     @if (form.errors?.['noQty'] && form.touched) {<div class="full err">Enter at least one quantity greater than zero.</div>}
     @if (error()) {<div class="full autherr">{{ error() }}</div>}
-    <div class="actions"><button type="submit" class="btn">{{ editing() ? 'Update record' : 'Add record' }}</button>@if (editing()) {<button type="button" class="btn secondary" (click)="cancel()">Cancel</button>}</div>
+    <div class="actions"><button type="submit" class="btn" [disabled]="saving()">@if (saving()) {<span class="loading-spinner sm"></span>}{{ editing() ? 'Update record' : 'Add record' }}</button>@if (editing()) {<button type="button" class="btn secondary" (click)="cancel()">Cancel</button>}</div>
   </form></div>
 }
-<div class="panel"><h2>All Inventory Records</h2>
+
+<div class="gap"></div>
+<div class="panel"><div class="panelhead"><h2 style="flex:1">All Inventory Records</h2>
+  @if (canClear()) {<button class="btn danger small" [disabled]="clearing()" (click)="clearAll()">@if (clearing()) {<span class="loading-spinner sm"></span>}Clear / Delete All</button>}</div>
   <div class="tablewrap"><table mat-table [dataSource]="ds">
     <ng-container matColumnDef="bu"><th mat-header-cell *matHeaderCellDef>BU</th><td mat-cell *matCellDef="let x">{{ x.bu }}</td></ng-container>
     <ng-container matColumnDef="plant"><th mat-header-cell *matHeaderCellDef>Plant</th><td mat-cell *matCellDef="let x">{{ x.plant }}</td></ng-container>
@@ -51,8 +142,12 @@
     <ng-container matColumnDef="qty"><th mat-header-cell *matHeaderCellDef class="num">U / Q / B qty</th><td mat-cell *matCellDef="let x" class="num">{{ x.unrestrictedQty | qty }} / {{ x.qualityQty | qty }} / {{ x.blockedQty | qty }}</td></ng-container>
     <ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef class="num">Value</th><td mat-cell *matCellDef="let x" class="num">{{ x.value | inr }}</td></ng-container>
     <ng-container matColumnDef="status"><th mat-header-cell *matHeaderCellDef>Status</th><td mat-cell *matCellDef="let x"><status-tags [x]="x"/></td></ng-container>
-    <ng-container matColumnDef="ops"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let x" style="white-space:nowrap">@if (auth.can('data.edit')) {<button class="btn secondary small" (click)="edit(x.id)">Edit</button> <button class="btn danger small" (click)="remove(x)">Delete</button>}</td></ng-container>
-    <tr mat-header-row *matHeaderRowDef="['bu','plant','cat','code','name','batch','qty','value','status','ops']; sticky: true"></tr>
-    <tr mat-row *matRowDef="let x; columns: ['bu','plant','cat','code','name','batch','qty','value','status','ops']"></tr>
+    <ng-container matColumnDef="expiry"><th mat-header-cell *matHeaderCellDef>Expiry / Retest</th><td mat-cell *matCellDef="let x">{{ x.expiryDate ? (x.dateType || 'Expiry') + ': ' + (x.expiryDate | dt) : '–' }}</td></ng-container>
+    <ng-container matColumnDef="ops"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let x" class="ops-cell">
+      @if (auth.can('view.inventory')) {<button class="btn secondary small" (click)="view(x)">View</button>}
+      @if (auth.can('data.edit')) {<button class="btn secondary small" (click)="edit(x.id)">Edit</button> <button class="btn danger small" [disabled]="deleting() === x.id" (click)="remove(x)">@if (deleting() === x.id) {<span class="loading-spinner sm"></span>}Delete</button>}
+    </td></ng-container>
+    <tr mat-header-row *matHeaderRowDef="['bu','plant','cat','code','name','batch','qty','value','status','expiry','ops']; sticky: true"></tr>
+    <tr mat-row *matRowDef="let x; columns: ['bu','plant','cat','code','name','batch','qty','value','status','expiry','ops']"></tr>
   </table></div>
-  <mat-paginator [pageSizeOptions]="[25, 50, 100]"></mat-paginator></div>
+  <mat-paginator #inventoryPager [pageSizeOptions]="[25, 50, 100]"></mat-paginator></div>

@@ -69,6 +69,8 @@ export class ImportComponent {
   uploadFileName = signal<string>('');
   rowFilter = signal<'all' | 'Warning' | 'Error'>('all');
   sync = signal<any[]>([]);
+  sapColumns = signal<string[]>([]);
+  downloading = signal<string | null>(null);
   short = SHORT; fmtDT = fmtDT;
 
   // Automatic Daily Import state
@@ -121,6 +123,10 @@ export class ImportComponent {
 
   constructor() {
     this.api.get<any[]>('/masters/sync-log').subscribe(s => this.sync.set(s));
+    this.api.get<{ sap: string[]; app: string[] }>('/inventory/template/columns').subscribe({
+      next: res => { if (res?.sap?.length) this.sapColumns.set(res.sap); },
+      error: () => {}
+    });
     this.loadAutomaticImportState();
   }
 
@@ -502,7 +508,15 @@ export class ImportComponent {
     }, 50);
   }
   rows() { const r = this.res()?.rows ?? []; return this.rowFilter() === 'all' ? r : r.filter((x: any) => this.rowFilter() === 'Error' ? x.status === 'Error' || x.status === 'Excluded' : x.status === 'Warning'); }
-  dl(url: string, name: string) { this.api.download(url, this.scope.filter(), name).subscribe({ error: e => this.toast.show(errMsg(e)) }); }
+  dl(url: string, name: string, key?: string, extraParams?: Record<string, string>) {
+    if (this.downloading()) return;
+    this.downloading.set(key || url);
+    const params = extraParams ? { ...this.scope.filter(), ...extraParams } : this.scope.filter();
+    this.api.download(url, params, name).subscribe({
+      next: () => this.downloading.set(null),
+      error: e => { this.downloading.set(null); this.toast.show(errMsg(e)); }
+    });
+  }
   sample() {
     this.dlg.open(PasswordDialog, { data: { what: 'Load sample data — replaces all inventory, actions and history' }, width: '460px' }).afterClosed().subscribe(pw => {
       if (!pw) return;

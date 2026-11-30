@@ -88,6 +88,35 @@ export interface AutomaticImportStatus {
   lastError?: string | null;
 }
 
+/** Data Entry & Quality — exception and approval payloads served by the existing inventory/data-quality APIs. */
+export interface LegacyDataIssue {
+  id: number; inventoryId?: number; exceptionId?: number; code: string; batch: string; plant: string;
+  issue: string; exceptionType?: string; status?: string; source?: string; createdDate?: string; approvedDate?: string;
+}
+export interface DataIssue extends LegacyDataIssue {
+  inventoryId: number; exceptionId: number; approved: boolean;
+}
+export interface DataQualitySummary {
+  records: number; batches: number; materials: number; exceptions: number; exceptionTypes: number;
+  cleared: number; dataSource: string;
+  sourceFileName?: string | null; importType?: string | null; importedAt?: string | null; importStatus?: string | null;
+  recordsImported?: number; exceptionsGenerated?: number;
+}
+export interface ExceptionApproval {
+  id: number; exceptionId?: number | null; code?: string; batch?: string; source: string; exception: string;
+  reason: string; requester: string; approver?: string; status: string; createdDate?: string; approvedAt?: string | null;
+}
+/** Lot-level approval shape from GET /api/data-quality/approved-lots. */
+export interface ApprovalLot {
+  id: number; lot: string; source: string; exceptions: string[]; reason: string; requester: string;
+  status: string; createdDate?: string; approvedDate?: string;
+}
+export interface ApprovalResult { approvedCount: number; approvedIds: number[] }
+export interface RevokeResult { revokedCount: number; approvalIds: number[] }
+export interface DataQualityResponse {
+  summary: DataQualitySummary; issues: DataIssue[]; approvals: ExceptionApproval[];
+}
+
 export interface AutomaticImportHistoryEntry {
   id: number | string;
   importedAt: string;

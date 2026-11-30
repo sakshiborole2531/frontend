@@ -1,33 +1,139 @@
-<div class="pagehead"><div><div class="eb"><span class="scopetag">{{ scope.path().join(' › ') }}</span>Action Management</div><h2>Actions</h2><div class="q">What action is required, who owns it and by when?</div></div></div>
-<div class="toolbar"><div class="seg-tabs">
-  <button [class.on]="view() === 'queue'" routerLink="/actions/queue">1 · Assign owner</button>
-  <button [class.on]="view() === 'open'" routerLink="/actions/open">2 · Track open actions ({{ acts().length - count('Closed') }})</button>
-  <button [class.on]="view() === 'closed'" routerLink="/actions/closed">3 · Closed ({{ count('Closed') }})</button></div>
-  <span class="spacer"></span>@if (auth.can('export.data')) {<button class="btn secondary small" (click)="export()">Export actions</button>}</div>
+<!-- ===== TOP WORKFLOW STRIP ===== -->
+<div class="wf-strip">
+  <div class="wf-step" routerLink="/dashboard">
+    <div class="wf-head"><span class="wf-n">1</span><span>Visibility</span></div>
+    <div class="wf-val">{{ (dash()?.totals?.v ?? 0) | inr }}</div>
+    <div class="wf-sub">{{ dash()?.totals?.n ?? 0 }} batches / items tracked</div>
+  </div>
+  <div class="wf-step" [class.wf-active]="view() === 'queue'" routerLink="/actions/queue">
+    <div class="wf-head"><span class="wf-n">2</span><span>Identification</span></div>
+    <div class="wf-val">{{ filteredQueue().length }} exceptions</div>
+    <div class="wf-sub">{{ filteredQueueValue() | inr }} at risk</div>
+  </div>
+  <div class="wf-step" routerLink="/actions/queue">
+    <div class="wf-head"><span class="wf-n">3</span><span>Prioritization</span></div>
+    <div class="wf-val">P1 {{ prioCnt('P1') }} · P2 {{ prioCnt('P2') }}</div>
+    <div class="wf-sub">P3 {{ prioCnt('P3') }} · ranked by risk × value</div>
+  </div>
+  <div class="wf-step" routerLink="/actions/open">
+    <div class="wf-head"><span class="wf-n">4</span><span>Ownership</span></div>
+    <div class="wf-val">{{ ownedCount() }} owned</div>
+    <div class="wf-sub">{{ filteredQueue().length }} awaiting owner</div>
+  </div>
+  <div class="wf-step" [class.wf-active]="view() === 'open'" routerLink="/actions/open">
+    <div class="wf-head"><span class="wf-n">5</span><span>Action</span></div>
+    <div class="wf-val">{{ inActionCount() }} in action</div>
+    <div class="wf-sub">{{ overdue() }} overdue → escalated</div>
+  </div>
+  <div class="wf-step" [class.wf-active]="view() === 'closed'" routerLink="/actions/closed">
+    <div class="wf-head"><span class="wf-n">6</span><span>Closure</span></div>
+    <div class="wf-val">{{ closedMtdCount() }} closed MTD</div>
+    <div class="wf-sub">{{ closureRate() }}% closure rate</div>
+  </div>
+</div>
 
+<!-- ===== GLOBAL FILTER BAR ===== -->
+<filter-bar [hideBuPlant]="true" [recordCountText]="recCountText()"></filter-bar>
+
+<!-- ===== PAGE HEADER ===== -->
+<div class="pagehead">
+  <div>
+    <div class="eb">
+      <span class="scopetag">{{ scope.path().join(' › ') }}</span>
+      <span style="font-size:11px;font-weight:700;letter-spacing:.5px;text-transform:uppercase;color:var(--orange);margin-left:6px">Action Management</span>
+    </div>
+    <h2>Actions · <span style="color:var(--orange)">{{ buLabel() }}</span></h2>
+    <div class="q">What action is required, who owns it and by when?</div>
+  </div>
+</div>
+
+<!-- ===== ASSIGN OWNER VIEW ===== -->
 @if (view() === 'queue') {
-<div class="panel"><h2>Exceptions Awaiting Ownership</h2>
-  <div class="desc">Automatically identified: expired / expiry ≤{{ scope.thresholds().expiryDays }}d, blocked, quality hold &gt;{{ scope.thresholds().qualityHoldDays }}d, aged &gt;{{ scope.thresholds().agingDays }}d, non-moving and long-lying consumables. Ranked by risk score (urgency × value).</div>
-  <div class="toolbar"><div class="seg-tabs">@for (p of ['All','P1','P2','P3']; track p) {<button [class.on]="prio() === p" (click)="setPrio(p)">{{ p }}</button>}</div><span class="hint">{{ queue().length }} exceptions</span></div>
-  <div class="tablewrap"><table mat-table [dataSource]="qds">
-    <ng-container matColumnDef="prio"><th mat-header-cell *matHeaderCellDef>Priority</th><td mat-cell *matCellDef="let q"><prio-tag [p]="q.item.prio"/></td></ng-container>
-    <ng-container matColumnDef="score"><th mat-header-cell *matHeaderCellDef class="num">Score</th><td mat-cell *matCellDef="let q" class="num">{{ q.item.score }}</td></ng-container>
-    <ng-container matColumnDef="flags"><th mat-header-cell *matHeaderCellDef>Exceptions</th><td mat-cell *matCellDef="let q"><flag-tags [flags]="q.item.flags"/></td></ng-container>
-    <ng-container matColumnDef="name"><th mat-header-cell *matHeaderCellDef>Material</th><td mat-cell *matCellDef="let q"><a (click)="record(q.item.id)"><b>{{ q.item.name }}</b></a><div class="hint">{{ q.item.code }} · {{ q.item.batch || '–' }}</div></td></ng-container>
-    <ng-container matColumnDef="cat"><th mat-header-cell *matHeaderCellDef>Category</th><td mat-cell *matCellDef="let q"><span class="tag mat">{{ short[q.item.matType] }}</span>{{ q.item.dept ? ' ' + q.item.dept : '' }}</td></ng-container>
-    <ng-container matColumnDef="plant"><th mat-header-cell *matHeaderCellDef>Plant</th><td mat-cell *matCellDef="let q">{{ q.item.plant }}</td></ng-container>
-    <ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef class="num">Value</th><td mat-cell *matCellDef="let q" class="num"><b>{{ q.item.value | inr }}</b></td></ng-container>
-    <ng-container matColumnDef="age"><th mat-header-cell *matHeaderCellDef>Age</th><td mat-cell *matCellDef="let q"><days-pill [d]="q.item.age"/></td></ng-container>
-    <ng-container matColumnDef="rsl"><th mat-header-cell *matHeaderCellDef>Shelf life left</th><td mat-cell *matCellDef="let q"><days-pill [d]="q.item.rsl" kind="rsl"/></td></ng-container>
-    <ng-container matColumnDef="owner"><th mat-header-cell *matHeaderCellDef>Suggested owner / action</th><td mat-cell *matCellDef="let q">{{ q.suggestedFunction }}<div class="hint">{{ q.suggestedType }}</div></td></ng-container>
-    <ng-container matColumnDef="act"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let q">@if (auth.can('action.create')) {<button class="btn small" (click)="assign(q)">Assign owner</button>}</td></ng-container>
-    <tr mat-header-row *matHeaderRowDef="['prio','score','flags','name','cat','plant','value','age','rsl','owner','act']; sticky: true"></tr>
-    <tr mat-row *matRowDef="let q; columns: ['prio','score','flags','name','cat','plant','value','age','rsl','owner','act']"></tr>
-    <tr class="mat-row" *matNoDataRow><td class="empty" colspan="11">All identified exceptions have an owner. 👍</td></tr>
-  </table></div>
+<div class="dsec" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+  <div style="display:flex;align-items:center;gap:10px">
+    <span class="dsn">1</span>
+    <h3 style="margin:0">Assign owner — exceptions awaiting ownership <span class="hint" style="font-weight:600;margin-left:4px">({{ queue().length }})</span></h3>
+  </div>
+  @if (auth.can('export.data')) {
+    <button class="btn secondary small" (click)="export()" style="white-space:nowrap">
+      <ic n="download" [size]="15"/> Export actions CSV
+    </button>
+  }
+</div>
+
+<div class="panel">
+  <h2 style="margin:0 0 4px">Exceptions Awaiting Ownership</h2>
+  <div class="desc" style="margin-bottom:10px">
+    Automatically identified: expired / expiry ≤{{ scope.thresholds().expiryDays }}d, blocked, quality hold &gt;{{ scope.thresholds().qualityHoldDays }}d, aged &gt;{{ scope.thresholds().agingDays }}d, non-moving and long-lying consumables. Ranked by risk score. Assign an owner and target date to move each into the action register.
+  </div>
+
+  <!-- Priority tabs with counts -->
+  <div style="font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.5px;color:var(--mute);margin-bottom:4px">Priority</div>
+  <div class="toolbar" style="margin-bottom:10px">
+    <div class="seg-tabs">
+      @for (p of ['All','P1','P2','P3']; track p) {
+        <button [class.on]="prio() === p" (click)="setPrio(p)">
+          {{ p }}@if (prioCnt(p)) { ({{ prioCnt(p) }})}
+        </button>
+      }
+    </div>
+    <span class="hint" style="margin-left:10px">{{ queue().length }} exceptions · {{ queueValue() | inr }}</span>
+  </div>
+
+  <!-- Exceptions Table -->
+  <div class="tablewrap" style="overflow-x:auto">
+    <table mat-table [dataSource]="qds" style="min-width:1150px">
+      <ng-container matColumnDef="prio"><th mat-header-cell *matHeaderCellDef>Priority</th><td mat-cell *matCellDef="let q"><prio-tag [p]="q.item.prio"/></td></ng-container>
+      <ng-container matColumnDef="score"><th mat-header-cell *matHeaderCellDef class="num">Score</th><td mat-cell *matCellDef="let q" class="num">{{ q.item.score }}</td></ng-container>
+      <ng-container matColumnDef="flags"><th mat-header-cell *matHeaderCellDef>Exceptions</th><td mat-cell *matCellDef="let q"><flag-tags [flags]="q.item.flags"/></td></ng-container>
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef>Material</th>
+        <td mat-cell *matCellDef="let q">
+          <a (click)="record(q.item.id)" style="cursor:pointer;color:var(--link)"><b>{{ q.item.name }}</b></a>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="code">
+        <th mat-header-cell *matHeaderCellDef>Code</th>
+        <td mat-cell *matCellDef="let q"><span class="hint">{{ q.item.code }}</span></td>
+      </ng-container>
+      <ng-container matColumnDef="cat">
+        <th mat-header-cell *matHeaderCellDef>Category</th>
+        <td mat-cell *matCellDef="let q"><span class="tag mat">{{ short[q.item.matType] }}</span></td>
+      </ng-container>
+      <ng-container matColumnDef="plant"><th mat-header-cell *matHeaderCellDef>Plant</th><td mat-cell *matCellDef="let q">{{ q.item.plant }}</td></ng-container>
+      <ng-container matColumnDef="batch">
+        <th mat-header-cell *matHeaderCellDef>Batch</th>
+        <td mat-cell *matCellDef="let q"><span class="hint">{{ q.item.batch || '–' }}</span></td>
+      </ng-container>
+      <ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef class="num">Value</th><td mat-cell *matCellDef="let q" class="num"><b>{{ q.item.value | inr }}</b></td></ng-container>
+      <ng-container matColumnDef="age"><th mat-header-cell *matHeaderCellDef class="num">Age</th><td mat-cell *matCellDef="let q" class="num"><days-pill [d]="q.item.age"/></td></ng-container>
+      <ng-container matColumnDef="rsl"><th mat-header-cell *matHeaderCellDef class="num">Shelf life left</th><td mat-cell *matCellDef="let q" class="num"><days-pill [d]="q.item.rsl" kind="rsl"/></td></ng-container>
+      <ng-container matColumnDef="owner">
+        <th mat-header-cell *matHeaderCellDef>Suggested owner / action</th>
+        <td mat-cell *matCellDef="let q">
+          <span style="font-weight:600">{{ q.suggestedFunction }}</span>
+          <div class="hint">{{ q.suggestedType }}</div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="act">
+        <th mat-header-cell *matHeaderCellDef></th>
+        <td mat-cell *matCellDef="let q" style="white-space:nowrap">
+          @if (auth.can('action.create')) {
+            <button class="btn small" (click)="assign(q)">Assign owner</button>
+          }
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="qCols; sticky: true"></tr>
+      <tr mat-row *matRowDef="let q; columns: qCols"></tr>
+      <tr class="mat-row" *matNoDataRow><td class="empty" [attr.colspan]="qCols.length">All identified exceptions have an owner. 👍</td></tr>
+    </table>
+  </div>
   <mat-paginator #qpg [pageSizeOptions]="[25, 50, 100]"></mat-paginator>
 </div>
-} @else {
+
+} @else if (view() === 'open') {
+
+<!-- ===== OPEN ACTIONS VIEW ===== -->
 <div class="grid2">
   <div class="panel"><h2>Action Pipeline</h2><div class="desc">Stage-wise count of actions in scope</div>
     <div class="countbox">@for (s of stages; track s) {<div (click)="filter({ stage: s, due: null })"><b [style.color]="s === 'Closed' ? 'var(--green)' : ''">{{ count(s) }}</b><span>{{ s.toUpperCase() }}</span></div>}</div>
@@ -40,33 +146,121 @@
       @empty {<tr><td colspan="4" class="empty">No actions yet</td></tr>}</tbody></table></div>
 </div>
 <div class="gap"></div>
-<div class="panel"><h2>Action Register</h2><div class="desc">Action plan, target date, responsible function / person and escalation</div>
+<div class="panel">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:4px">
+    <div><h2 style="margin:0">Open Actions</h2><div class="desc">Records with owner &amp; action assigned — target date, overdue status and escalation</div></div>
+    @if (auth.can('export.data')) { <button class="btn secondary small" (click)="export()"><ic n="download" [size]="15"/> Export actions CSV</button> }
+  </div>
   <div class="toolbar">
-    @if (view() === 'open') { <div class="fgroup"><label>Stage</label><select [ngModel]="stage()" (ngModelChange)="filter({ stage: $event })">@for (s of ['Open','All','Prioritized','Owned','In Action']; track s) {<option>{{ s }}</option>}</select></div> }
+    <div class="fgroup"><label>Stage</label><select [ngModel]="stage()" (ngModelChange)="filter({ stage: $event })">@for (s of ['Open','Prioritized','Owned','In Action']; track s) {<option>{{ s }}</option>}</select></div>
     <div class="fgroup"><label>Function</label><select [ngModel]="fn()" (ngModelChange)="filter({ fn: $event })"><option>All</option>@for (f of scope.masters()?.functions ?? []; track fnName(f)) {<option [value]="fnName(f)">{{ fnName(f) }}</option>}</select></div>
-    <div class="fgroup"><label>Due</label><select [ngModel]="due()" (ngModelChange)="filter({ due: $event })"><option value="All">All</option><option value="Overdue">Overdue</option><option value="Due7">Due within 7 days</option><option value="ClosedMTD">Closed this month</option></select></div>
-    <span class="hint">{{ register().length }} actions</span><span class="spacer"></span>
-    @if (auth.can('action.create')) {<button class="btn small" (click)="newFree()">+ New action</button>}</div>
-  <div class="tablewrap"><table mat-table [dataSource]="rds">
-    <ng-container matColumnDef="id"><th mat-header-cell *matHeaderCellDef>ID</th><td mat-cell *matCellDef="let a"><b>{{ a.id }}</b></td></ng-container>
+    <div class="fgroup"><label>Due</label><select [ngModel]="due()" (ngModelChange)="filter({ due: $event })"><option value="All">All</option><option value="Overdue">Overdue</option><option value="Due7">Due within 7 days</option></select></div>
+    <span class="hint">{{ register().length }} open actions</span><span class="spacer"></span>
+    @if (auth.can('action.create')) {<button class="btn small" (click)="newFree()">+ New action</button>}
+  </div>
+  <div class="tablewrap" style="overflow-x:auto"><table mat-table [dataSource]="rds" style="min-width:1050px">
     <ng-container matColumnDef="prio"><th mat-header-cell *matHeaderCellDef>Priority</th><td mat-cell *matCellDef="let a"><prio-tag [p]="a.priority"/></td></ng-container>
-    <ng-container matColumnDef="mat"><th mat-header-cell *matHeaderCellDef>Material / batch</th><td mat-cell *matCellDef="let a" class="wrap">{{ a.name || '—' }} <span class="hint">{{ a.code }} {{ a.batch ? '· ' + a.batch : '' }} {{ a.plant ? '· ' + a.plant : '' }}</span></td></ng-container>
-    <ng-container matColumnDef="exc"><th mat-header-cell *matHeaderCellDef>Exception</th><td mat-cell *matCellDef="let a" class="wrap">{{ a.exception }}</td></ng-container>
-    <ng-container matColumnDef="plan"><th mat-header-cell *matHeaderCellDef>Action plan</th><td mat-cell *matCellDef="let a" class="wrap"><b>{{ a.actionType }}</b><div>{{ a.plan }}</div>@if (a.closure) {<div class="hint">{{ a.closure }}</div>}</td></ng-container>
+    <ng-container matColumnDef="mat"><th mat-header-cell *matHeaderCellDef>Material</th><td mat-cell *matCellDef="let a" class="wrap"><b>{{ a.name || '—' }}</b><div class="hint">{{ a.code }}{{ a.batch ? ' · ' + a.batch : '' }}</div></td></ng-container>
+    <ng-container matColumnDef="plant"><th mat-header-cell *matHeaderCellDef>Plant</th><td mat-cell *matCellDef="let a">{{ a.plant || '–' }}</td></ng-container>
+    <ng-container matColumnDef="value"><th mat-header-cell *matHeaderCellDef class="num">Value</th><td mat-cell *matCellDef="let a" class="num"><b>{{ a.valueAtRaise | inr }}</b></td></ng-container>
     <ng-container matColumnDef="owner"><th mat-header-cell *matHeaderCellDef>Owner</th><td mat-cell *matCellDef="let a">{{ a.functionName }}<div class="hint">{{ a.person || '–' }}</div></td></ng-container>
-    <ng-container matColumnDef="target"><th mat-header-cell *matHeaderCellDef>Target</th><td mat-cell *matCellDef="let a">{{ a.targetDate | dt }}</td></ng-container>
-    <ng-container matColumnDef="left"><th mat-header-cell *matHeaderCellDef>Days left</th><td mat-cell *matCellDef="let a">@if (a.stage === 'Closed') {<span class="hint">closed {{ a.closedDate | dt }}</span>} @else if (a.daysLeft !== null) {<b [style.color]="a.daysLeft < 0 ? 'var(--red)' : a.daysLeft <= 7 ? 'var(--amber)' : 'var(--green)'">{{ a.daysLeft }}</b>} @else {–}</td></ng-container>
-    <ng-container matColumnDef="esc"><th mat-header-cell *matHeaderCellDef>Escalation</th><td mat-cell *matCellDef="let a">@if (a.escalation) {<span class="tag {{ a.overdue ? 'bad' : a.escalation === 'On track' ? 'ok' : 'warn' }}">{{ a.escalation }}</span>}</td></ng-container>
-    <ng-container matColumnDef="stage"><th mat-header-cell *matHeaderCellDef>Stage</th><td mat-cell *matCellDef="let a"><span class="tag {{ stageClass(a.stage) }}">{{ a.stage }}</span></td></ng-container>
+    <ng-container matColumnDef="plan"><th mat-header-cell *matHeaderCellDef>Action</th><td mat-cell *matCellDef="let a" class="wrap"><b>{{ a.actionType }}</b><div>{{ a.plan }}</div></td></ng-container>
+    <ng-container matColumnDef="target"><th mat-header-cell *matHeaderCellDef>Target date</th><td mat-cell *matCellDef="let a">{{ a.targetDate | dt }}</td></ng-container>
+    <ng-container matColumnDef="left"><th mat-header-cell *matHeaderCellDef>Days overdue</th><td mat-cell *matCellDef="let a">@if (a.daysLeft !== null && a.daysLeft < 0) {<b style="color:var(--red)">{{ -a.daysLeft }}d overdue</b>} @else if (a.daysLeft !== null) {<span [style.color]="a.daysLeft <= 7 ? 'var(--amber)' : 'var(--green)'">{{ a.daysLeft }}d left</span>} @else {–}</td></ng-container>
+    <ng-container matColumnDef="stage"><th mat-header-cell *matHeaderCellDef>Status</th><td mat-cell *matCellDef="let a"><span class="tag {{ stageClass(a.stage) }}">{{ a.stage }}</span>@if (a.escalation && a.escalation !== 'On track') {<div class="hint" style="color:var(--red)">{{ a.escalation }}</div>}</td></ng-container>
     <ng-container matColumnDef="ops"><th mat-header-cell *matHeaderCellDef></th><td mat-cell *matCellDef="let a" style="white-space:nowrap">
-      @if (a.stage !== 'Closed' && a.canUpdate) {<button class="btn secondary small" (click)="edit(a)">Edit</button>}
-      @if (a.stage === 'Owned' && a.canUpdate) {<button class="btn small" (click)="step(a, 'start')">Start</button>}
-      @if (a.stage !== 'Closed' && a.canClose) {<button class="btn green small" (click)="close(a)">Close</button>}
-      @if (a.stage === 'Closed' && a.canUpdate) {<button class="btn ghost small" (click)="step(a, 'reopen')">Reopen</button>}
+      @if (a.canUpdate) {<button class="btn secondary small" (click)="edit(a)">Update</button>}
+      @if (a.canClose) {<button class="btn green small" style="margin-left:4px" (click)="close(a)">Mark complete</button>}
+      @if (a.canUpdate && a.priority !== 'P1') {<button class="btn ghost small" style="margin-left:4px;color:var(--red)" (click)="escalate(a)">Escalate</button>}
       @if (auth.can('action.delete')) {<button class="iconbtn" (click)="remove(a)" title="Delete">✕</button>}</td></ng-container>
-    <tr mat-header-row *matHeaderRowDef="['id','prio','mat','exc','plan','owner','target','left','esc','stage','ops']; sticky: true"></tr>
-    <tr mat-row *matRowDef="let a; columns: ['id','prio','mat','exc','plan','owner','target','left','esc','stage','ops']"></tr>
-    <tr class="mat-row" *matNoDataRow><td class="empty" colspan="11">No actions match</td></tr>
+    <tr mat-header-row *matHeaderRowDef="openCols; sticky: true"></tr>
+    <tr mat-row *matRowDef="let a; columns: openCols"></tr>
+    <tr class="mat-row" *matNoDataRow><td class="empty" [attr.colspan]="openCols.length">No open actions match</td></tr>
+  </table></div>
+  <mat-paginator #rpg [pageSizeOptions]="[25, 50, 100]"></mat-paginator>
+</div>
+
+} @else {
+
+<!-- ===== CLOSED ACTIONS VIEW ===== -->
+<div class="dsec" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px">
+  <div style="display:flex;align-items:center;gap:10px">
+    <span class="dsn">3</span>
+    <h3 style="margin:0">Closed actions <span class="hint" style="font-weight:600;margin-left:4px">({{ count('Closed') }})</span></h3>
+  </div>
+  @if (auth.can('export.data')) {
+    <button class="btn secondary small" (click)="export()" style="white-space:nowrap">
+      <ic n="download" [size]="15"/> Export actions CSV
+    </button>
+  }
+</div>
+
+<div class="grid2">
+  <div class="panel">
+    <h2>Action Pipeline</h2>
+    <div class="desc">Stage-wise count of actions in the current filter scope</div>
+    <div class="countbox">
+      @for (s of stages; track s) {
+        <div (click)="filter({ stage: s, due: null })">
+          <b [style.color]="s === 'Closed' ? 'var(--green)' : ''">{{ count(s) }}</b>
+          <span>{{ s.toUpperCase() }}</span>
+        </div>
+      }
+    </div>
+    <div class="countbox">
+      <div (click)="filter({ stage: 'Open', due: null })"><b>{{ acts().length - count('Closed') }}</b><span>OPEN</span></div>
+      <div (click)="filter({ stage: 'Open', due: 'Due7' })"><b>{{ due7() }}</b><span>DUE 7 D</span></div>
+      <div (click)="filter({ stage: 'Open', due: 'Overdue' })"><b style="color:var(--red)">{{ overdue() }}</b><span>OVERDUE</span></div>
+      <div (click)="filter({ stage: 'Closed', due: 'ClosedMTD' })"><b style="color:var(--green)">{{ closedMtdCount() }}</b><span>CLOSED MTD</span></div>
+    </div>
+    <div class="hint">Escalation: overdue → L1 Function Head; overdue &gt;14 days → L2 Plant Head.</div>
+  </div>
+  <div class="panel">
+    <h2>Ownership by Function</h2>
+    <div class="desc">Open, overdue and closed actions per responsible function</div>
+    <table class="plain">
+      <thead><tr><th>FUNCTION</th><th class="num">OPEN</th><th class="num">OVERDUE</th><th class="num">CLOSED</th></tr></thead>
+      <tbody>
+        @for (r of byFn(); track r.f) {
+          <tr (click)="filter({ fn: r.f })" style="cursor:pointer">
+            <td>{{ r.f }}</td><td class="num">{{ r.open }}</td><td class="num" [style.color]="r.od ? 'var(--red)' : ''">{{ r.od }}</td><td class="num">{{ r.cl }}</td>
+          </tr>
+        }
+        @empty {<tr><td colspan="4" class="empty">No actions yet</td></tr>}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="gap"></div>
+
+<div class="panel">
+  <h2>Action Register</h2>
+  <div class="desc">Action plan, target completion date, responsible function / person and escalation where required</div>
+  <div class="toolbar">
+    <div class="fgroup"><label>STAGE</label><select [ngModel]="stage()" (ngModelChange)="filter({ stage: $event })">@for (s of ['Closed','All','Open','Prioritized','Owned','In Action']; track s) {<option>{{ s }}</option>}</select></div>
+    <div class="fgroup"><label>FUNCTION</label><select [ngModel]="fn()" (ngModelChange)="filter({ fn: $event })"><option>All</option>@for (f of scope.masters()?.functions ?? []; track fnName(f)) {<option [value]="fnName(f)">{{ fnName(f) }}</option>}</select></div>
+    <div class="fgroup"><label>DUE</label><select [ngModel]="due()" (ngModelChange)="filter({ due: $event })"><option value="All">All</option><option value="Overdue">Overdue</option><option value="Due7">Due within 7 days</option><option value="ClosedMTD">Closed this month</option></select></div>
+    <span class="hint">{{ register().length }} actions</span>
+    <span class="spacer"></span>
+    @if (auth.can('action.create')) {<button class="btn small" (click)="newFree()">+ New action</button>}
+  </div>
+  <div class="tablewrap" style="overflow-x:auto"><table mat-table [dataSource]="rds" style="min-width:1150px">
+    <ng-container matColumnDef="id"><th mat-header-cell *matHeaderCellDef>ID</th><td mat-cell *matCellDef="let a"><b>{{ a.id }}</b></td></ng-container>
+    <ng-container matColumnDef="prio"><th mat-header-cell *matHeaderCellDef>PRIORITY</th><td mat-cell *matCellDef="let a"><prio-tag [p]="a.priority"/></td></ng-container>
+    <ng-container matColumnDef="mat"><th mat-header-cell *matHeaderCellDef>MATERIAL / BATCH</th><td mat-cell *matCellDef="let a" class="wrap"><b>{{ a.name || '—' }}</b><div class="hint">{{ a.code }}{{ a.batch ? ' · ' + a.batch : '' }}{{ a.plant ? ' · ' + a.plant : '' }}</div></td></ng-container>
+    <ng-container matColumnDef="exc"><th mat-header-cell *matHeaderCellDef>EXCEPTION</th><td mat-cell *matCellDef="let a" class="wrap">{{ a.exception || '–' }}</td></ng-container>
+    <ng-container matColumnDef="actionType"><th mat-header-cell *matHeaderCellDef>ACTION TYPE</th><td mat-cell *matCellDef="let a">{{ a.actionType }}</td></ng-container>
+    <ng-container matColumnDef="plan"><th mat-header-cell *matHeaderCellDef>ACTION PLAN</th><td mat-cell *matCellDef="let a" class="wrap">{{ a.plan }}@if (a.closure) {<div class="hint">{{ a.closure }}</div>}</td></ng-container>
+    <ng-container matColumnDef="fn"><th mat-header-cell *matHeaderCellDef>FUNCTION</th><td mat-cell *matCellDef="let a">{{ a.functionName }}</td></ng-container>
+    <ng-container matColumnDef="person"><th mat-header-cell *matHeaderCellDef>PERSON</th><td mat-cell *matCellDef="let a">{{ a.person || '–' }}</td></ng-container>
+    <ng-container matColumnDef="target"><th mat-header-cell *matHeaderCellDef>TARGET DATE</th><td mat-cell *matCellDef="let a">{{ a.targetDate | dt }}</td></ng-container>
+    <ng-container matColumnDef="left"><th mat-header-cell *matHeaderCellDef>DAYS LEFT</th><td mat-cell *matCellDef="let a">@if (a.stage === 'Closed') {<span class="hint">closed {{ a.closedDate | dt }}</span>} @else if (a.daysLeft !== null) {<b [style.color]="a.daysLeft < 0 ? 'var(--red)' : a.daysLeft <= 7 ? 'var(--amber)' : 'var(--green)'">{{ a.daysLeft }}</b>} @else {–}</td></ng-container>
+    <ng-container matColumnDef="esc"><th mat-header-cell *matHeaderCellDef>ESCALATION</th><td mat-cell *matCellDef="let a">@if (a.escalation) {<span class="tag {{ a.overdue ? 'bad' : a.escalation === 'On track' ? 'ok' : 'warn' }}">{{ a.escalation }}</span>} @else {–}</td></ng-container>
+    <ng-container matColumnDef="stage"><th mat-header-cell *matHeaderCellDef>STAGE</th><td mat-cell *matCellDef="let a"><span class="tag {{ stageClass(a.stage) }}">{{ a.stage }}</span></td></ng-container>
+    <tr mat-header-row *matHeaderRowDef="closedCols; sticky: true"></tr>
+    <tr mat-row *matRowDef="let a; columns: closedCols" (click)="viewAction(a)" style="cursor:pointer" title="Click to view full action details"></tr>
+    <tr class="mat-row" *matNoDataRow><td class="empty" [attr.colspan]="closedCols.length">No actions match</td></tr>
   </table></div>
   <mat-paginator #rpg [pageSizeOptions]="[25, 50, 100]"></mat-paginator>
 </div>
