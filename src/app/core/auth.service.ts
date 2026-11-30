@@ -56,6 +56,7 @@ export class AuthService {
 
   logout(reason?: 'timeout' | 'expired') {
     sessionStorage.removeItem(TOKEN);
+    sessionStorage.removeItem('unichem_dashboard_snapshot');
     this.me.set(null);
     clearInterval(this.timer);
     this.router.navigate(['/login'], { queryParams: reason ? { reason } : {} });

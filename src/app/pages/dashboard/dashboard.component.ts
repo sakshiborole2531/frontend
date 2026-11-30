@@ -9,7 +9,7 @@ import { ChartConfiguration } from 'chart.js';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ScopeService } from '../../core/scope.service';
-import { BUCKET_COLORS, CalcItem, MAT_TYPES, SHORT } from '../../core/models';
+import { BUCKET_COLORS, CalcItem, ConsumableAgingKpi, ConsumablesLyingKpi, DashboardKpiTotals, DashboardResponse, EMPTY_CONSUMABLE_KPI, EMPTY_DASHBOARD_TOTALS, Filter, MAT_TYPES, SHORT } from '../../core/models';
 import { fmtV, invStatus, pct, realFlags } from '../../core/format';
 import { ChartDirective } from '../../shared/chart';
 import { FilterBarComponent } from '../../shared/filter-bar.component';
@@ -24,9 +24,12 @@ import { UI } from '../../shared/ui';
 })
 export class DashboardComponent {
   api = inject(ApiService); scope = inject(ScopeService); auth = inject(AuthService); private dlg = inject(MatDialog); private router = inject(Router);
-  d = signal<any>(null);
+  d = signal<DashboardResponse | null>(null);
   items = signal<CalcItem[]>([]);
   loading = signal(true);
+  private dashboardRequest = 0;
+  private inventoryRequest = 0;
+  private lastDashboardKey = '';
   regTab = signal('all');
   regQ = signal('');
   short = SHORT;
@@ -49,15 +52,70 @@ export class DashboardComponent {
   constructor() {
     this.ds.sortingDataAccessor = (x: any, k) => k === 'status' ? invStatus(x)[0] : k === 'fefo' ? this.fefo(x) : k === 'prio' ? x.score : x[k] ?? -1;
     effect(() => {
-      const f = this.scope.filter(); this.scope.version();
-      this.loading.set(true);
-      this.api.dashboard(f).subscribe(r => { this.d.set(r); this.loading.set(false); this.applyReg(); });
-      this.api.inventory(f).subscribe(r => { this.items.set(r); this.applyReg(); });
+      const f = this.scope.filter();
+      const dataVersion = this.scope.version();
+      const userKey = this.auth.me()?.username || 'anon';
+      const filterKey = userKey + '|' + dataVersion + '|' + JSON.stringify(f);
+
+      // Guard: only fire when the effective key actually changes. This prevents accidental
+      // loop/re-entry from unrelated signal writes causing duplicate identical requests.
+      if (filterKey === this.lastDashboardKey) return;
+      this.lastDashboardKey = filterKey;
+
+      const dashboardRequest = ++this.dashboardRequest;
+
+      // Paint the last snapshot for this exact user/filter immediately. The network refresh is
+      // silent so the KPI cards never flip back to "Loading..." on a normal page reload.
+      let hadSnapshot = false;
+      try {
+        const cached = JSON.parse(sessionStorage.getItem('unichem_dashboard_snapshot') || 'null');
+        if (cached?.key === filterKey && cached.data) {
+          this.d.set(cached.data);
+          this.loading.set(false);
+          hadSnapshot = true;
+          this.applyReg();
+        }
+      } catch { /* ignore malformed cache */ }
+
+      if (!hadSnapshot) this.loading.set(true);
+      this.api.dashboard(f).subscribe({
+        next: r => {
+          if (dashboardRequest !== this.dashboardRequest) return;
+          this.d.set(r);
+          this.loading.set(false);
+          try { sessionStorage.setItem('unichem_dashboard_snapshot', JSON.stringify({ key: filterKey, data: r })); } catch { /* quota */ }
+          this.loadInventory(f);
+          this.applyReg();
+        },
+        error: () => {
+          if (dashboardRequest === this.dashboardRequest && !hadSnapshot) this.loading.set(false);
+          this.loadInventory(f);
+        }
+      });
     }, { allowSignalWrites: true });
   }
 
+  /** Register rows are secondary; load them only after the dashboard payload has rendered. */
+  private loadInventory(f: Partial<Filter>) {
+    const inventoryRequest = ++this.inventoryRequest;
+    this.api.inventory(f).subscribe(r => {
+      if (inventoryRequest !== this.inventoryRequest) return;
+      this.items.set(r);
+      this.applyReg();
+    });
+  }
+
   t() { return this.d()?.thresholds ?? this.scope.thresholds(); }
-  tot() { return this.d()?.totals ?? {}; }
+  tot(): DashboardKpiTotals { return this.d()?.totals ?? EMPTY_DASHBOARD_TOTALS; }
+
+  /** Separate consumable-only card models — never reuse Exceptions or Open Actions values. */
+  consumableAgingKpi = computed<ConsumableAgingKpi>(() => this.tot().consumableAging ?? EMPTY_CONSUMABLE_KPI);
+  consumablesLyingKpi = computed<ConsumablesLyingKpi>(() => this.tot().consumablesLying ?? EMPTY_CONSUMABLE_KPI);
+  hasConsumableData() { return Number(this.tot().consN ?? this.tot().consumableBatchCount ?? 0) > 0; }
+  hasConsumableMetrics() { const t = this.tot(); return t.consumableAging != null && t.consumablesLying != null; }
+  /** Backend sends value in ₹ Crore; keep two decimals and Indian grouping here. */
+  cr(v: number | null | undefined) { return '₹' + Number(v ?? 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' Cr'; }
+
   unrestrictedBatchesCount = computed(() => this.tot().uN ?? this.items().filter(x => x.unrestrictedQty > 0).length);
   qualityBatchesCount = computed(() => this.tot().qN ?? this.items().filter(x => x.qualityQty > 0).length);
   blockedBatchesCount = computed(() => this.tot().bN ?? this.items().filter(x => x.blockedQty > 0).length);

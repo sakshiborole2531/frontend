@@ -10,6 +10,7 @@ import {
   AutomaticImportStatus,
   AutomaticImportStatusCode,
   CalcItem,
+  DashboardResponse,
   DataIssue,
   DataQualityResponse,
   Filter,
@@ -89,12 +90,13 @@ export class ApiService {
   // actions
   actions() { return this.get<Action[]>('/actions'); }
   queue(prio = 'All') { return this.get<{ item: CalcItem; suggestedFunction: string; suggestedType: string; suggestedPlan: string }[]>('/actions/queue', { prio }); }
+  actionCounts(f: Partial<Filter> = {}) { return this.get<any>('/actions/counts', f); }
   saveAction(id: string | null, body: unknown) { return id ? this.put<Action>('/actions/' + id, body) : this.post<Action>('/actions', body); }
   actionStep(id: string, step: 'start' | 'reopen') { return this.post<Action>(`/actions/${id}/${step}`); }
   closeAction(id: string, body: unknown) { return this.post<Action>(`/actions/${id}/close`, body); }
 
   // reports
-  dashboard(f: Partial<Filter>) { return this.get<any>('/reports/dashboard', f); }
+  dashboard(f: Partial<Filter>) { return this.get<DashboardResponse>('/reports/dashboard', f); }
   matrix(measure: string, f: Partial<Filter>) { return this.get<any>('/reports/matrix', { measure, bu: f.bu, cat: f.cat, dept: f.dept, q: f.q }); }
   yearwise(basis: string, bu: string, plant: string) { return this.get<any>('/reports/yearwise', { basis, bu, plant }); }
 

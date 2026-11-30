@@ -2,9 +2,9 @@
 <div class="hero lvl-{{ d.level }}">
   <div class="hero-l">
     <div class="hero-eb"><span class="lvlchip">{{ d.level === 'org' ? 'Entire Organization' : d.level === 'bu' ? 'Business Unit' : 'Unit' }}</span>
-      @if (d.level !== 'org') { <span class="crumbs2">@for (p of scope.path(); track p; let i = $index; let last = $last) { @if (!last) {<a (click)="up(i)">{{ p }}</a><i>�</i>} @else {<b>{{ p }}</b>} }</span> }</div>
+      @if (d.level !== 'org') { <span class="crumbs2">@for (p of scope.path(); track p; let i = $index; let last = $last) { @if (!last) {<a (click)="up(i)">{{ p }}</a><i>&rsaquo;</i>} @else {<b>{{ p }}</b>} }</span> }</div>
     <h1>{{ scope.title() }}</h1>
-    <div class="hero-meta">{{ tot().n }} batches � {{ tot().materials }} materials � data source {{ scope.settings()['sync.source'] || '�' }}</div>
+    <div class="hero-meta">{{ tot().n | qty }} batches &bull; {{ tot().materials | qty }} materials &bull; Data source: {{ scope.settings()['sync.source'] || '&mdash;' }}</div>
   </div>
   <div class="hero-r">
     <span>Total inventory value</span><b>{{ tot().v | inr }}</b>
@@ -17,7 +17,7 @@
 <div class="kidwrap">
   <div class="kidtitle">
     {{ d.level === 'org' ? 'Business Units' : d.level === 'bu' ? 'Units in ' + d.bu : 'Storage locations in ' + d.plant }}
-    <span>{{ d.level === 'unit' ? (selectedLocChild() ? 'showing selected location' : 'value by location � click to filter') : 'click to drill down' }}</span>
+    <span>{{ d.level === 'unit' ? (selectedLocChild() ? 'showing selected location' : 'value by location &bull; click to filter') : 'click to drill down' }}</span>
   </div>
 
   @if (d.level === 'unit' && selectedLocChild(); as selK) {
@@ -60,7 +60,7 @@
       <div class="kid-expand-body">
         <div class="kid-expand-header">
           <span><b>{{ selK.key }}</b> Category Breakdown</span>
-          <span class="kid-expand-summary">{{ detail.materialsCount }} materials � {{ detail.batchesCount }} batches</span>
+          <span class="kid-expand-summary">{{ detail.materialsCount }} materials &bull; {{ detail.batchesCount }} batches</span>
         </div>
 
         @if (detail.cats.length > 0) {
@@ -82,7 +82,7 @@
         </div>
 
         <div class="kid-expand-actions">
-          <button type="button" class="btn small primary" (click)="go('/inventory/goods', { loc: selK.key })">View in Inventory Register �</button>
+          <button type="button" class="btn small primary" (click)="go('/inventory/goods', { loc: selK.key })">View in Inventory Register &rsaquo;</button>
           <button type="button" class="btn small secondary" (click)="clearLocFilter()">Deselect Location</button>
         </div>
       </div>
@@ -100,7 +100,7 @@
                 <ic n="arrow_forward" [size]="16"/>
               </span>
             } @else {
-              <span class="kidgo">�</span>
+              <span class="kidgo">&rsaquo;</span>
             }
           </div>
           <div class="kidv">{{ k.agg.v | inr }}<small>{{ pctT(k.agg.v) }}</small></div>
@@ -109,11 +109,11 @@
             <span><em>Aged</em>{{ k.agg.aged | inr }}</span>
             <span><em>Expiring</em>{{ k.agg.exp + k.agg.expd | inr }}</span>
             <span><em>Blocked</em>{{ k.agg.b | inr }}</span>
-            @if (k.kind !== 'loc') {<span><em>Actions</em>{{ k.open }}@if (k.overdue) {<b class="down"> � {{ k.overdue }} late</b>}</span>} @else {<span><em>Batches</em>{{ k.agg.n }}</span>}
+            @if (k.kind !== 'loc') {<span><em>Actions</em>{{ k.open }}@if (k.overdue) {<b class="down"> &bull; {{ k.overdue }} late</b>}</span>} @else {<span><em>Batches</em>{{ k.agg.n }}</span>}
           </div>
         </div>
       }
-      @empty { <div class="empty">No data at this level � import inventory or load sample data (Configuration ? Import / Export).</div> }
+      @empty { <div class="empty">No data at this level &mdash; import inventory or load sample data (Configuration &#x2192; Import / Export).</div> }
     </div>
   }
 </div>
@@ -123,22 +123,30 @@
 <div class="dsec"><span class="dsn">1</span><div><h3>Visibility</h3><p>What inventory do we have? How much? What is available for use? How much is under Quality or Blocked status? How long has it been lying?</p></div></div>
 <div class="sectionlabel">Goods inventory</div>
 <div class="krow k6">
-  <div class="kcard k-navy" (click)="go('/inventory/goods')"><div class="khead"><span class="kic"><ic n="database" [size]="17"/></span><span>Total Inventory Value</span></div><div class="kval">{{ tot().v | inr }}</div><div class="ksub">{{ tot().n }} batches � {{ tot().materials }} materials</div></div>
+  <div class="kcard k-navy" (click)="go('/inventory/goods')"><div class="khead"><span class="kic"><ic n="database" [size]="17"/></span><span>Total Inventory Value</span></div><div class="kval">{{ tot().v | inr }}</div><div class="ksub">{{ tot().n }} batches &bull; {{ tot().materials }} materials</div></div>
   <div class="kcard k-green" (click)="go('/inventory/status', { st: 'Unrestricted' })"><div class="khead"><span class="kic"><ic n="check_circle" [size]="17"/></span><span>Unrestricted Stock</span></div><div class="kval green">{{ tot().u | inr }}</div><div class="ksub">{{ unrestrictedBatchesCount() }} batches available</div></div>
   <div class="kcard k-blue" (click)="go('/inventory/status', { st: 'Quality' })"><div class="khead"><span class="kic"><ic n="science" [size]="17"/></span><span>Quality Stock</span></div><div class="kval blue">{{ tot().q | inr }}</div><div class="ksub">{{ qualityBatchesCount() }} batches under inspection</div></div>
   <div class="kcard k-red" (click)="go('/inventory/status', { st: 'Blocked' })"><div class="khead"><span class="kic"><ic n="block" [size]="17"/></span><span>Blocked Stock</span></div><div class="kval red">{{ tot().b | inr }}</div><div class="ksub">{{ blockedBatchesCount() }} batches blocked</div></div>
   <div class="kcard k-amber" (click)="go('/inventory/aging', { bucket: '>180' })"><div class="khead"><span class="kic"><ic n="schedule" [size]="17"/></span><span>Inventory Aging <small>&gt;{{ t().agingDays }} days</small></span></div><div class="kval amber">{{ tot().aged | inr }}</div><div class="ksub">{{ tot().agedN }} batches</div></div>
-  <div class="kcard k-red" (click)="go('/inventory/expiry')"><div class="khead"><span class="kic"><ic n="event" [size]="17"/></span><span>Expiry <small>={{ t().expiryDays }} days</small></span></div><div class="kval red">{{ tot().exp + tot().expd | inr }}</div><div class="ksub">{{ tot().expN + tot().expdN }} batches � {{ tot().expdN }} expired</div></div>
+  <div class="kcard k-red" (click)="go('/inventory/expiry')"><div class="khead"><span class="kic"><ic n="event" [size]="17"/></span><span>Expiry <small>={{ t().expiryDays }} days</small></span></div><div class="kval red">{{ tot().exp + tot().expd | inr }}</div><div class="ksub">{{ tot().expN + tot().expdN }} batches &bull; {{ tot().expdN }} expired</div></div>
 </div>
 <div class="sectionlabel">Consumable inventory</div>
 <div class="krow k4">
-  <div class="kcard k-navy" (click)="go('/inventory/cons')"><div class="khead"><span class="kic"><ic n="build" [size]="17"/></span><span>Consumable Inventory Value</span></div><div class="kval">{{ tot().cons | inr }}</div><div class="ksub">{{ tot().consN }} items � 5 departments</div></div>
+  <div class="kcard k-navy" (click)="go('/inventory/cons')"><div class="khead"><span class="kic"><ic n="build" [size]="17"/></span><span>Consumable Inventory Value</span></div><div class="kval">{{ tot().cons | inr }}</div><div class="ksub">{{ tot().consN }} items &bull; 5 departments</div></div>
   <div class="kcard k-purple" (click)="go('/inventory/cons', { cs: 'Idle' })"><div class="khead"><span class="kic"><ic n="hourglass_empty" [size]="17"/></span><span>Long-Lying / Non-Moving</span></div><div class="kval purple">{{ tot().idleN }}</div><div class="ksub">{{ tot().idle | inr }} idle value</div></div>
-  <div class="kcard k-red" (click)="go('/actions/queue')"><div class="khead"><span class="kic"><ic n="priority_high" [size]="17"/></span><span>Exceptions</span></div><div class="kval red">{{ tot().exc }}</div><div class="ksub">{{ tot().excV | inr }} at risk � {{ tot().p1 }} P1</div></div>
-  <div class="kcard k-green" (click)="go('/actions/open')"><div class="khead"><span class="kic"><ic n="task_alt" [size]="17"/></span><span>Open Actions</span></div><div class="kval green">{{ d.pipeline.open }}</div><div class="ksub">{{ d.pipeline.overdue }} overdue � {{ d.pipeline.closureRate }}% closure rate</div></div>
+  <div class="kcard k-amber" (click)="go('/inventory/cons', { cs: 'Aging' })"><div class="khead"><span class="kic"><ic n="schedule" [size]="17"/></span><span>Consumable Aging <small>&gt;{{ t().agingDays }} days</small></span></div>
+    @if (loading()) { <div class="kval amber">&mdash;</div><div class="ksub">Loading...</div> }
+    @else if (!hasConsumableMetrics()) { <div class="kval amber">&mdash;</div><div class="ksub">Loading...</div> }
+    @else { <div class="kval amber">{{ cr(consumableAgingKpi().value) }}</div><div class="ksub">{{ consumableAgingKpi().count | qty }} Items</div> }
+  </div>
+  <div class="kcard k-blue" (click)="go('/inventory/cons', { cs: 'LL365' })"><div class="khead"><span class="kic"><ic n="inventory_2" [size]="17"/></span><span>Consumables Lying <small>&gt;{{ t().longLyingDays }} days</small></span></div>
+    @if (loading()) { <div class="kval blue">&mdash;</div><div class="ksub">Loading...</div> }
+    @else if (!hasConsumableMetrics()) { <div class="kval blue">&mdash;</div><div class="ksub">Loading...</div> }
+    @else { <div class="kval blue">{{ cr(consumablesLyingKpi().value) }}</div><div class="ksub">{{ consumablesLyingKpi().count | qty }} Items &middot; Oldest first</div> }
+  </div>
 </div>
 <div class="dgrid4">
-  <div class="panel"><h2>Inventory by Category &amp; Stock Status</h2><div class="desc">RM � INT � SFG � FG � RS � PM � Consumables � click to drill down</div>
+  <div class="panel"><h2>Inventory by Category &amp; Stock Status</h2><div class="desc">RM &bull; INT &bull; SFG &bull; FG &bull; RS &bull; PM &bull; Consumables &bull; click to drill down</div>
     <div class="legend"><span><i class="c-u"></i>Unrestricted</span><span><i class="c-q"></i>Quality</span><span><i class="c-b"></i>Blocked</span></div>
     @for (r of d.byCategory; track r.category) {
       <div class="cbar" (click)="r.category === 'Consumable' ? go('/inventory/cons') : go('/inventory/goods', { cat: r.category })"><div class="cbl"><span>{{ r.category }}</span><b>{{ r.v | inr }}</b><em>{{ pctT(r.v) }}</em></div>
@@ -147,12 +155,12 @@
   <div class="panel"><h2>Inventory Ageing Profile</h2><div class="desc">Value by days since GR posting / lying since</div><div class="chartbox" style="height:230px">@if (ageChart(); as c) {<canvas [chart]="c"></canvas>}</div></div>
   <div class="panel"><h2>Expiry &amp; Retest Exposure</h2><div class="desc">Remaining shelf life ={{ t().expiryDays }} days</div>
     @for (b of d.expiryBands; track b.band; let i = $index) {
-      <div class="band" (click)="go('/inventory/expiry', { band: b.band })"><div class="row"><b>{{ b.band === 'Expired' ? 'Already expired' : b.band + ' days' }}</b><span>{{ b.v | inr }} � {{ b.n }} batches</span></div>
+      <div class="band" (click)="go('/inventory/expiry', { band: b.band })"><div class="row"><b>{{ b.band === 'Expired' ? 'Already expired' : b.band + ' days' }}</b><span>{{ b.v | inr }} &bull; {{ b.n }} batches</span></div>
         <div class="trk"><div class="fill" [style.width.%]="w(b.v, maxOf(d.expiryBands))" [style.background]="bandColor(i)"></div></div></div> }
   </div>
-  <div class="panel"><h2>Consumables by Department</h2><div class="desc">Value � items � long-lying &gt;{{ t().longLyingDays }}d</div>
+  <div class="panel"><h2>Consumables by Department</h2><div class="desc">Value &bull; items &bull; long-lying &gt;{{ t().longLyingDays }}d</div>
     @for (r of d.consumablesByDept; track r.dept) {
-      <div class="cbar" (click)="go('/inventory/cons', { dept: r.dept })"><div class="cbl"><span>{{ r.dept === 'QC' ? 'Quality Control' : r.dept }}</span><b>{{ r.v | inr }}</b><em>{{ r.n }} items @if (r.idle) {� <span class="down">{{ r.idle }} idle</span>}</em></div>
+      <div class="cbar" (click)="go('/inventory/cons', { dept: r.dept })"><div class="cbl"><span>{{ r.dept === 'QC' ? 'Quality Control' : r.dept }}</span><b>{{ r.v | inr }}</b><em>{{ r.n }} items @if (r.idle) {&bull; <span class="down">{{ r.idle }} idle</span>}</em></div>
         <div class="cbt"><i [style.width.%]="w(r.v, maxOf(d.consumablesByDept))" [style.background]="deptColor(r.dept)"></i></div></div> }
   </div>
 </div>
@@ -293,4 +301,13 @@
   </div>
   <mat-paginator [pageSizeOptions]="[25, 50, 100, 500]" showFirstLastButtons></mat-paginator>
 </div>
-} @else { <div class="loading">Loading dashboard�</div> }
+} @else {
+  <div class="loading">Loading dashboard&hellip;</div>
+  <div class="sectionlabel">Consumable inventory</div>
+  <div class="krow k4">
+    <div class="kcard k-navy"><div class="khead"><span class="kic"><ic n="build" [size]="17"/></span><span>Consumable Inventory Value</span></div><div class="kval">&mdash;</div><div class="ksub">&mdash;</div></div>
+    <div class="kcard k-purple"><div class="khead"><span class="kic"><ic n="hourglass_empty" [size]="17"/></span><span>Long-Lying / Non-Moving</span></div><div class="kval purple">&mdash;</div><div class="ksub">&mdash;</div></div>
+    <div class="kcard k-amber"><div class="khead"><span class="kic"><ic n="schedule" [size]="17"/></span><span>Consumable Aging <small>&gt;{{ t().consAgingDays }} days</small></span></div><div class="kval amber">&mdash;</div><div class="ksub">&mdash;</div></div>
+    <div class="kcard k-blue"><div class="khead"><span class="kic"><ic n="inventory_2" [size]="17"/></span><span>Consumables Lying <small>&gt;{{ t().longLyingDays }} days</small></span></div><div class="kval blue">&mdash;</div><div class="ksub">&mdash;</div></div>
+  </div>
+}

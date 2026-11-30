@@ -31,6 +31,82 @@ export interface Action {
 
 export interface Thresholds { expiryDays: number; agingDays: number; longLyingDays: number; nonMovingDays: number; slowMovingDays: number; consAgingDays: number; qualityHoldDays: number; highValue: number; fyStart: number; }
 
+/** Backend-owned consumable KPI model: value is in ₹ Crore, count is the aggregated record count. */
+export interface ConsumableKpiValue { value: number; count: number; unit: string; valueRupees?: number; rawValue?: number; }
+export interface ConsumableAgingKpi extends ConsumableKpiValue {}
+export interface ConsumablesLyingKpi extends ConsumableKpiValue {}
+
+export const EMPTY_CONSUMABLE_KPI: ConsumableKpiValue = { value: 0, count: 0, unit: 'items' };
+
+/**
+ * Shared dashboard KPI totals. Every pre-existing key is preserved; the two consumable
+ * metrics are additive fields owned by the backend dashboard payload.
+ */
+export interface DashboardKpiTotals {
+  n: number; batchCount: number; totalBatchCount: number; materials: number;
+  v: number; u: number; uN: number; unrestrictedBatchCount: number;
+  q: number; qN: number; qualityBatchCount: number;
+  b: number; bN: number; blockedBatchCount: number;
+  aged: number; agedN: number; agedBatchCount: number;
+  exp: number; expN: number; expiryBatchCount: number;
+  expd: number; expdN: number; expiredBatchCount: number;
+  cons: number; consN: number; consumableBatchCount: number;
+  idle: number; idleN: number; idleBatchCount: number;
+  /** Explicit backend KPI objects: value (₹ Crore) and count from one aggregation. */
+  consumableAging: ConsumableAgingKpi | null;
+  consumablesLying: ConsumablesLyingKpi | null;
+  /** Flat compatibility fields emitted by the same backend aggregation. */
+  consumableAgingN: number;
+  consumableAgingValue: number;
+  consumablesLyingN: number;
+  consumablesLyingValue: number;
+  exc: number; exceptionBatchCount: number; excV: number;
+  p1: number; p1Value: number; p2: number; p2Value: number; p3: number; p3Value: number;
+  share?: number;
+  [key: string]: any;
+}
+
+/** Neutral totals used only before the first dashboard response arrives. */
+export const EMPTY_DASHBOARD_TOTALS: DashboardKpiTotals = {
+  n: 0, batchCount: 0, totalBatchCount: 0, materials: 0,
+  v: 0, u: 0, uN: 0, unrestrictedBatchCount: 0,
+  q: 0, qN: 0, qualityBatchCount: 0,
+  b: 0, bN: 0, blockedBatchCount: 0,
+  aged: 0, agedN: 0, agedBatchCount: 0,
+  exp: 0, expN: 0, expiryBatchCount: 0,
+  expd: 0, expdN: 0, expiredBatchCount: 0,
+  cons: 0, consN: 0, consumableBatchCount: 0,
+  idle: 0, idleN: 0, idleBatchCount: 0,
+  consumableAging: null, consumablesLying: null,
+  consumableAgingN: 0, consumableAgingValue: 0,
+  consumablesLyingN: 0, consumablesLyingValue: 0,
+  exc: 0, exceptionBatchCount: 0, excV: 0,
+  p1: 0, p1Value: 0, p2: 0, p2Value: 0, p3: 0, p3Value: 0
+};
+
+/** Shape of GET /api/reports/dashboard consumed by the dashboard page. */
+export interface DashboardResponse {
+  level: string; bu: string; plant: string;
+  thresholds: Thresholds;
+  totals: DashboardKpiTotals;
+  children: any[];
+  byCategory: any[];
+  expiryBands: any[];
+  consumablesByDept: any[];
+  alerts: any[];
+  topExceptions: any[];
+  fefo: { pct: number; ok: number; fail: number; na: number };
+  pipeline: {
+    open: number; overdue: number; closureRate: number; awaiting: number;
+    owned: number; inAction: number; closedMtd: number;
+  };
+  byFunction: any[];
+  upcoming: any[];
+  fefoStatus: Record<string, string>;
+  aging: any[];
+  [key: string]: any;
+}
+
 export interface Plant { id?: number; sapCode?: string | null; name: string; buCode: string; city?: string; active: boolean; sortOrder: number; }
 export interface BusinessUnit { code: string; name: string; alias?: string; active?: boolean; sortOrder?: number; }
 export interface StorageLocation { id?: number; plantName?: string | null; code: string; name: string; storageType: string; active?: boolean; }

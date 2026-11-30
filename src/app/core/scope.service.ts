@@ -104,7 +104,16 @@ export class ScopeService {
     this.api.settings().subscribe(s => this.settings.set(s));
   }
   unitsOf(bu: string): string[] { return this.activePlants().filter(p => p.buCode === bu).map(p => p.name); }
-  set(patch: Partial<Filter>) { this.filter.update(f => ({ ...f, ...patch })); }
+  set(patch: Partial<Filter>) {
+    this.filter.update(f => {
+      const next = { ...f, ...patch };
+      const keys = Object.keys(next) as (keyof Filter)[];
+      for (const k of keys) {
+        if (next[k] !== f[k]) return next;
+      }
+      return f; // no-op when nothing changed, prevents spurious effect/API triggers
+    });
+  }
   goScope(bu: string, plant = 'All', loc = 'All') { this.set({ bu, plant, loc }); }
   refresh() { this.version.update(v => v + 1); }
   title(): string {

@@ -24,7 +24,7 @@ import { ScopeService } from '../../core/scope.service';
       <div class="fgroup"><label>Department</label><input type="text" formControlName="department"></div>
       <div class="fgroup"><label>Location</label><input type="text" formControlName="location"></div>
       <div class="fgroup"><label>Role *</label><select formControlName="role">@for (r of data.roles; track r.code) {<option [value]="r.code">{{ r.label }}</option>}</select></div>
-      <div class="fgroup"><label>Function (own actions)</label><select formControlName="functionName"><option value="">—</option>@for (fn of scope.masters()?.functions ?? []; track fnName(fn)) {<option [value]="fnName(fn)">{{ fnName(fn) }}</option>}</select></div>
+      <div class="fgroup"><label>Function (own actions)</label><select formControlName="functionName"><option value="">â€”</option>@for (fn of scope.masters()?.functions ?? []; track fnName(fn)) {<option [value]="fnName(fn)">{{ fnName(fn) }}</option>}</select></div>
       <div class="fgroup"><label>Account valid until</label><input type="date" formControlName="validUntil"></div>
       <div class="fgroup"><label>Status</label><select formControlName="active"><option [ngValue]="true">Active</option><option [ngValue]="false">Inactive</option></select></div>
       <div class="fgroup full"><label>Data access</label>

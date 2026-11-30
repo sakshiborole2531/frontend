@@ -73,44 +73,40 @@ export class ShellComponent {
     this.api.status().subscribe(s => this.auth.setIdle(s.idleMinutes));
     this.router.events.pipe(filter(e => e instanceof NavigationEnd)).subscribe(() => { this.url.set(this.router.url); document.body.classList.remove('sideopen'); });
     effect(() => {
-      this.scope.version(); const f = this.scope.filter();
-      if (this.auth.can('view.actions')) {
-        this.api.actions().subscribe(a => this.overdue.set(a.filter(x => x.overdue && (f.bu === 'All' || x.bu === f.bu) && (f.plant === 'All' || x.plant === f.plant)).length));
-        this.api.queue('All').subscribe(q => this.queueCount.set(q.filter(z => (f.bu === 'All' || z.item.bu === f.bu) && (f.plant === 'All' || z.item.plant === f.plant)).length));
-      }
+      this.scope.version();
+      const f = this.scope.filter();
+      if (!this.auth.can('view.actions')) return;
+      // Single lightweight counts call instead of loading full actions + full queue.
+      this.api.actionCounts(f).subscribe(c => {
+        this.overdue.set(Number(c?.overdueActions ?? c?.overdue ?? 0));
+        this.queueCount.set(Number(c?.totalAwaitingOwner ?? c?.awaitingOwner ?? 0));
+      });
     });
     effect(() => document.body.classList.toggle('sidemini', this.mini()));
-    // Enforce scope authorization on login / refresh / change
+    // Enforce scope authorization after masters are loaded, only when correction is needed.
     effect(() => {
-      const bus = this.scope.bus();
+      const masters = this.scope.masters();
       const me = this.auth.me();
-      if (!me) return;
-      if (!this.scope.hasAllAccess()) {
-        const currentFilter = this.scope.filter();
-        if (bus.length === 0) {
-          // No BU access
-          if (currentFilter.bu !== 'None' || currentFilter.plant !== 'None') {
-            this.scope.set({ bu: 'None', plant: 'None' });
-          }
-        } else if (bus.length === 1) {
-          // Exactly one BU allowed
-          const targetBu = bus[0];
-          const allowedPlants = this.scope.unitsOf(targetBu);
-          if (allowedPlants.length === 1) {
-            if (currentFilter.bu !== targetBu || currentFilter.plant !== allowedPlants[0]) {
-              this.scope.goScope(targetBu, allowedPlants[0]);
-            }
-          } else {
-            if (currentFilter.bu !== targetBu) {
-              this.scope.goScope(targetBu, 'All');
-            }
-          }
-        } else {
-          // Multiple BUs allowed, ensure current BU is in allowed list
-          if (currentFilter.bu === 'All' || !bus.includes(currentFilter.bu)) {
-            this.scope.goScope(bus[0], 'All');
-          }
+      if (!masters || !me) return;
+      const bus = this.scope.bus();
+      if (this.scope.hasAllAccess()) return;
+      const currentFilter = this.scope.filter();
+      if (bus.length === 0) {
+        if (currentFilter.bu !== 'None' || currentFilter.plant !== 'None') {
+          this.scope.set({ bu: 'None', plant: 'None' });
         }
+      } else if (bus.length === 1) {
+        const targetBu = bus[0];
+        const allowedPlants = this.scope.unitsOf(targetBu);
+        if (allowedPlants.length === 1) {
+          if (currentFilter.bu !== targetBu || currentFilter.plant !== allowedPlants[0]) {
+            this.scope.goScope(targetBu, allowedPlants[0]);
+          }
+        } else if (currentFilter.bu !== targetBu) {
+          this.scope.goScope(targetBu, 'All');
+        }
+      } else if (currentFilter.bu === 'All' || !bus.includes(currentFilter.bu)) {
+        this.scope.goScope(bus[0], 'All');
       }
     }, { allowSignalWrites: true });
   }
