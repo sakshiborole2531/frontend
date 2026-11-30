@@ -1,7 +1,7 @@
-import { Component, ViewChild, computed, effect, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule } from '@angular/material/dialog';
-import { MatPaginator, MatPaginatorModule, PageEvent } from '@angular/material/paginator';
+import { MatPaginatorModule, PageEvent } from '@angular/material/paginator';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
 import { timeout } from 'rxjs';
 import { ApiService } from '../../core/api.service';
@@ -20,7 +20,7 @@ const datesOk = (g: AbstractControl): ValidationErrors | null => {
 const someQty = (g: AbstractControl): ValidationErrors | null =>
   (+g.get('unrestrictedQty')?.value || 0) + (+g.get('qualityQty')?.value || 0) + (+g.get('blockedQty')?.value || 0) > 0 ? null : { noQty: true };
 
-type SourceInfo = { fileName: string; importType: string; importedAt: string; status: string };
+type SourceInfo = { fileName: string; importType: string; importedAt: string; status: string; totalRecords?: number };
 
 /** Confirmation for destructive operations; privileged bulk deletes require typing a phrase. */
 @Component({
@@ -77,6 +77,11 @@ export class DataComponent {
 
   // Each section is loaded independently so one failing endpoint cannot blank the whole page.
   readonly inventoryItems = signal<CalcItem[]>([]);
+  readonly inventoryTotal = signal(0);
+  readonly inventoryMaterials = signal(0);
+  readonly inventoryBatches = signal(0);
+  readonly inventoryPageIndex = signal(0);
+  readonly inventoryPageSize = signal(25);
   readonly issues = signal<DataIssue[]>([]);
   readonly approvalLots = signal<ApprovalLot[]>([]);
   readonly sourceInfo = signal<SourceInfo | null>(null);
@@ -102,25 +107,21 @@ export class DataComponent {
   editing = signal<number | null>(null);
   error = signal('');
   ds = new MatTableDataSource<CalcItem>([]);
-  @ViewChild('inventoryPager') set pager(p: MatPaginator) { if (p) this.ds.paginator = p; }
 
   /** All card values are derived from the already-loaded backend data — never hardcoded. */
   readonly summary = computed<DataQualitySummary>(() => {
-    const inventory = this.inventoryItems();
     const issues = this.issues();
     const lots = this.approvalLots();
     const source = this.sourceInfo();
     const fallbackSource = this.settingsSource();
     const syncSource = this.scope.settings()['sync.source'];
-    const materials = new Set(inventory.map(i => i.code).filter(Boolean)).size;
-    const batches = new Set(inventory.map(i => `${i.plant ?? ''}|${i.code ?? ''}|${i.batch ?? ''}`)).size;
     const open = issues.filter(i => !this.issueApproved(i));
     const sourceText = source ? this.formatSource(source)
       : (syncSource ? fallbackSource?.fileName || syncSource : 'No import yet');
     return {
-      records: inventory.length,
-      batches,
-      materials,
+      records: this.inventoryTotal(),
+      batches: this.inventoryBatches(),
+      materials: this.inventoryMaterials(),
       exceptions: issues.length,
       exceptionTypes: new Set(open.map(i => i.issue).filter(Boolean)).size,
       cleared: lots.filter(l => (l.status || '').toLowerCase() === 'approved').length,
@@ -167,8 +168,10 @@ export class DataComponent {
   canClear = computed(() => this.auth.can('data.clear') || this.auth.can('data.clear.bu'));
   importInfo = computed(() => {
     const s = this.sourceInfo();
-    if (!s) return this.sourceError() || 'Import details load from existing import history';
-    return [s.status, s.importedAt].filter(Boolean).join(' · ') || 'Latest import details from backend';
+    if (!s) return this.sourceError() || 'Import details load from the backend sync log';
+    const rows = s.totalRecords != null ? `${s.totalRecords.toLocaleString('en-IN')} rows processed` : '';
+    const available = `${this.inventoryTotal().toLocaleString('en-IN')} records available`;
+    return [rows, available, s.status, s.importedAt].filter(Boolean).join(' · ');
   });
 
   form = this.fb.group({
@@ -183,7 +186,7 @@ export class DataComponent {
     effect(() => {
       this.scope.version();
       this.scope.filter();
-      this.loadAll();
+      untracked(() => this.loadAll());
     });
   }
 
@@ -196,14 +199,32 @@ export class DataComponent {
 
   loadInventory() {
     this.inventoryLoading.set(true); this.inventoryError.set('');
-    this.api.inventory(this.scope.filter()).pipe(timeout(60_000)).subscribe({
-      next: rows => {
-        this.inventoryItems.set(rows ?? []); this.ds.data = rows ?? []; this.inventoryLoading.set(false);
+    const f = this.scope.filter();
+    this.api.inventoryPage(f, this.inventoryPageIndex(), this.inventoryPageSize()).pipe(timeout(60_000)).subscribe({
+      next: page => {
+        const rows = page.records ?? [];
+        this.inventoryItems.set(rows); this.ds.data = rows;
+        this.inventoryTotal.set(page.totalElements ?? 0);
+        this.inventoryMaterials.set(page.totalMaterials ?? 0);
+        this.inventoryBatches.set(page.totalBatches ?? 0);
+        this.inventoryLoading.set(false);
       },
       error: e => {
-        this.inventoryError.set(errMsg(e)); this.inventoryLoading.set(false);
+        this.inventoryError.set(errMsg(e));
+        this.inventoryItems.set([]); this.ds.data = [];
+        this.inventoryLoading.set(false);
+        // Keep the KPI backend-owned even if the paged endpoint is unavailable.
+        this.api.inventoryCounts(f).pipe(timeout(30_000)).subscribe({
+          next: c => this.inventoryTotal.set(c.totalRecords ?? 0),
+          error: () => {}
+        });
       }
     });
+  }
+
+  onInventoryPage(e: PageEvent) {
+    this.inventoryPageIndex.set(e.pageIndex); this.inventoryPageSize.set(e.pageSize);
+    this.loadInventory();
   }
 
   loadIssues() {
@@ -232,12 +253,39 @@ export class DataComponent {
 
   loadSource() {
     this.sourceLoading.set(true); this.sourceError.set('');
+    // The sync log is written by every manual and automatic import, so it is the most recent source.
+    this.api.get<any[]>('/masters/sync-log').pipe(timeout(30_000)).subscribe({
+      next: logs => {
+        const latest = logs?.[0];
+        if (latest) {
+          const source = String(latest.source || '');
+          const file = /\(([^)]+)\)/.exec(source)?.[1] ?? '';
+          const message = String(latest.message || '');
+          const rowsRead = Number(/(\d+)\s+rows read/i.exec(message)?.[1] ?? 0);
+          this.sourceInfo.set({
+            fileName: file,
+            importType: source.replace(/\s*\([^)]*\)\s*$/, '') || 'File import',
+            importedAt: latest.at || '',
+            status: latest.status || 'OK',
+            totalRecords: rowsRead || (Number(latest.records) || 0)
+          });
+        } else {
+          this.sourceInfo.set(this.settingsSource());
+        }
+        this.sourceLoading.set(false);
+      },
+      error: () => this.loadSourceFromHistory()
+    });
+  }
+
+  private loadSourceFromHistory() {
     this.api.getAutomaticImportHistory().pipe(timeout(30_000)).subscribe({
       next: rows => {
         const latest = (rows ?? []).find(r => r.status !== 'Import Failed') ?? rows?.[0];
         this.sourceInfo.set(latest ? {
           fileName: latest.fileName || '', importType: latest.importType || 'File import',
-          importedAt: latest.importedAt || '', status: latest.status || ''
+          importedAt: latest.importedAt || '', status: latest.status || '',
+          totalRecords: latest.totalRecords || 0
         } : this.settingsSource());
         this.sourceLoading.set(false);
       },

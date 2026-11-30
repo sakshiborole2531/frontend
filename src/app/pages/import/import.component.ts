@@ -12,6 +12,8 @@ import {
   AutomaticImportConfig,
   AutomaticImportHistoryEntry,
   AutomaticImportStatus,
+  ImportResult,
+  ImportRow,
   SHORT
 } from '../../core/models';
 import { fmtDT } from '../../core/format';
@@ -63,7 +65,9 @@ export class ImportComponent {
   api = inject(ApiService); auth = inject(AuthService); scope = inject(ScopeService); private toast = inject(ToastService); private dlg = inject(MatDialog);
   format = 'AUTO'; mode = 'upsert'; asOf = '';
   file = signal<File | null>(null);
-  res = signal<any>(null);
+  res = signal<ImportResult | null>(null);
+  committedResult = signal<ImportResult | null>(null);
+  importError = signal('');
   busy = signal(false); over = signal(false);
   busyPhase = signal<'uploading' | 'processing' | 'saving' | ''>('');
   uploadFileName = signal<string>('');
@@ -87,6 +91,39 @@ export class ImportComponent {
   autoValidationError = signal('');
   autoErrorMessage = signal('');
   autoSelectedFile = signal<File | null>(null);
+
+  /** Backend result only — the committed result wins once the import has been saved. */
+  readonly activeResult = computed(() => this.committedResult() ?? this.res());
+  readonly resultSummary = computed(() => {
+    const r = this.activeResult();
+    if (!r) return null;
+    const reportRows = r.rows ?? [];
+    const added = r.insertedRows ?? r.added ?? 0;
+    const updated = r.updatedRows ?? r.updated ?? 0;
+    return {
+      file: r.file,
+      totalRows: r.totalRows ?? r.rowsRead ?? reportRows.length,
+      processed: r.processedRows ?? r.rowsRead ?? 0,
+      added,
+      imported: r.committed ? added + updated : (r.ready ?? 0),
+      updated,
+      skipped: r.skippedRows ?? r.skipped ?? 0,
+      duplicates: r.duplicates ?? 0,
+      failed: r.failedRows ?? r.failed ?? reportRows.filter(x => x.status === 'Error').length,
+      warnings: r.warningRows ?? r.warnings ?? reportRows.filter(x => x.status === 'Warning').length,
+      databaseRows: r.databaseRows ?? 0,
+      success: r.success ?? true,
+      value: r.value ?? 0,
+      committed: Boolean(r.committed)
+    };
+  });
+  readonly failedRows = computed<ImportRow[]>(() =>
+    (this.activeResult()?.rows ?? []).filter(x => x.status === 'Error'));
+  readonly excludedRows = computed<ImportRow[]>(() =>
+    (this.activeResult()?.rows ?? []).filter(x => x.status === 'Excluded'));
+  readonly reportRows = computed<ImportRow[]>(() => [...this.failedRows(), ...this.excludedRows()]);
+  readonly warningRows = computed<ImportRow[]>(() =>
+    (this.activeResult()?.rows ?? []).filter(x => x.status === 'Warning'));
 
   scheduledBanner = computed(() => {
     const s = this.scope.settings();
@@ -380,7 +417,12 @@ export class ImportComponent {
           this.scope.refresh();
           const added = r?.added ?? r?.addedRecords ?? 0;
           const updated = r?.updated ?? r?.updatedRecords ?? 0;
-          this.toast.show(`Automatic import complete — ${added} added, ${updated} updated`);
+          if (r?.rowsRead != null && Array.isArray(r?.rows)) {
+            this.committedResult.set(r as ImportResult);
+            this.importError.set('');
+          }
+          const processed = r?.rowsRead != null ? `${r.rowsRead} rows processed · ` : '';
+          this.toast.show(`Automatic import complete — ${processed}${added} added, ${updated} updated`);
         },
         error: e => {
           this.autoRunning.set(false);
@@ -457,6 +499,8 @@ export class ImportComponent {
     this.busy.set(true);
     this.busyPhase.set('processing');
     this.res.set(null);
+    this.committedResult.set(null);
+    this.importError.set('');
 
     // Yield back to the browser so the loading spinner/progress bar renders immediately
     setTimeout(() => {
@@ -470,7 +514,8 @@ export class ImportComponent {
         error: e => {
           this.busy.set(false);
           this.busyPhase.set('');
-          this.toast.show(errMsg(e));
+          this.importError.set(this.importFailure(e));
+          this.toast.show(this.importError());
         }
       });
     }, 50);
@@ -491,9 +536,19 @@ export class ImportComponent {
           this.busy.set(false);
           this.busyPhase.set('');
           this.res.set(null);
+          this.committedResult.set(r);
+          this.importError.set('');
           this.file.set(null);
           this.uploadFileName.set('');
-          this.toast.show(`Import complete — ${r.added} added, ${r.updated} updated`);
+          const s = this.resultSummary();
+          const issues = s && (s.failed || s.skipped || s.warnings) ? ` · ${s.failed} failed, ${s.skipped} skipped, ${s.warnings} warnings` : '';
+          if (s && !s.success) {
+            const lastLog = r.importLog?.filter(Boolean).slice(-1)[0] ?? '';
+            this.importError.set(`Backend reported a partial import — ${s.failed} failed row(s), ${s.skipped} skipped${lastLog ? ' · ' + lastLog : ''}`);
+            this.toast.show(this.importError());
+          } else {
+            this.toast.show(`Import complete — ${s?.totalRows ?? r.rowsRead} rows processed · ${s?.databaseRows ?? 0} records available${issues}`);
+          }
           this.scope.load();
           this.scope.refresh();
           this.api.get<any[]>('/masters/sync-log').subscribe(s => this.sync.set(s));
@@ -502,12 +557,44 @@ export class ImportComponent {
         error: e => {
           this.busy.set(false);
           this.busyPhase.set('');
-          this.toast.show(errMsg(e));
+          this.importError.set(this.importFailure(e));
+          this.toast.show(this.importError());
         }
       });
     }, 50);
   }
-  rows() { const r = this.res()?.rows ?? []; return this.rowFilter() === 'all' ? r : r.filter((x: any) => this.rowFilter() === 'Error' ? x.status === 'Error' || x.status === 'Excluded' : x.status === 'Warning'); }
+  rows() { const r = this.activeResult()?.rows ?? []; return this.rowFilter() === 'all' ? r : r.filter((x: any) => this.rowFilter() === 'Error' ? x.status === 'Error' || x.status === 'Excluded' : x.status === 'Warning'); }
+
+  /** Backend error text plus any processed-row/failed-row metadata returned with it. */
+  private importFailure(e: any): string {
+    const b = e?.error ?? {};
+    const parts = [errMsg(e)];
+    if (b.row ?? b.rowNumber ?? b.processedRow) parts.push(`Processed row ${b.row ?? b.rowNumber ?? b.processedRow}`);
+    if (b.failedRows ?? b.failed ?? b.failedCount) parts.push(`${b.failedRows ?? b.failed ?? b.failedCount} failed row(s)`);
+    const lastLog = Array.isArray(b.importLog) ? b.importLog.filter(Boolean).slice(-1)[0] : '';
+    if (lastLog) parts.push(lastLog);
+    return parts.filter(Boolean).join(' · ');
+  }
+
+  /** Downloads the backend-reported error/excluded rows (or warnings) as a CSV report. */
+  downloadReport(kind: 'failed' | 'warning') {
+    const rows = kind === 'failed' ? this.reportRows() : this.warningRows();
+    if (!rows.length) return;
+    const hdr = ['Row', 'Status', 'Issues', 'Plant', 'Material Code', 'Batch', 'Description'];
+    const line = (cells: (string | number)[]) => cells.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',');
+    const csv = [line(hdr), ...rows.map(x => line([
+      x.row, x.status, [...(x.errors ?? []), ...(x.warnings ?? [])].join('; '),
+      x.record?.plant ?? '', x.record?.code ?? '', x.record?.batch ?? '', x.record?.name ?? ''
+    ]))].join('\r\n');
+    const blob = new Blob(['\uFEFF', csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${(this.activeResult()?.file || 'inventory-import').replace(/\.[^.]+$/, '')}_${kind}_rows.csv`;
+    document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(url); a.remove(); }, 500);
+  }
+
   dl(url: string, name: string, key?: string, extraParams?: Record<string, string>) {
     if (this.downloading()) return;
     this.downloading.set(key || url);

@@ -45,6 +45,35 @@ export interface Masters {
 
 export interface Filter { bu: string; plant: string; cat: string; status: string; dept: string; loc?: string; q: string; minValue?: number; from?: string; to?: string; }
 
+/** Backend-owned inventory totals — the KPI must use totalElements, never the returned page length. */
+export interface InventoryPage<T> {
+  records: T[]; content?: T[]; totalElements: number; page: number; size: number; totalPages: number;
+  totalMaterials?: number; totalBatches?: number;
+}
+export interface InventoryCounts {
+  totalRecords: number; visibleRecords: number; hiddenRecords: number; totalDatabaseRecords: number;
+  inactivePlantCount: number; displayText: string;
+}
+
+/** Import result returned by POST /api/inventory/import. */
+export interface ImportRowRecord {
+  plant?: string; matType?: string; dept?: string; code?: string; name?: string; batch?: string;
+  u?: number; q?: number; b?: number; unitCost?: number; receiptDate?: string; expiryDate?: string;
+  [key: string]: any;
+}
+export interface ImportRow {
+  row: number; status: string; record: ImportRowRecord; errors: string[]; warnings: string[];
+}
+export interface ImportResult {
+  file: string; format: string; mode: string; rowsRead: number; ready: number; warnings: number; skipped: number;
+  failed?: number; duplicates?: number; added: number; updated: number; value: number; missingColumns: string[]; rows: ImportRow[];
+  committed: boolean;
+  /** Explicit backend contract fields returned alongside the legacy short names. */
+  fileName?: string; totalRows?: number; processedRows?: number; insertedRows?: number; updatedRows?: number;
+  skippedRows?: number; failedRows?: number; warningRows?: number; databaseRows?: number;
+  success?: boolean; durationMillis?: number; importLog?: string[];
+}
+
 /** Active master records for the sidebar — served by GET /api/masters/sidebar. */
 export interface PlantSidebarItem { id: number; code: string | null; name: string; active: boolean; order: number; buCode: string; city?: string | null; }
 export interface BusinessUnitSidebarItem { id: string; code: string; name: string; active: boolean; order: number; alias?: string | null; plantCount: number; }

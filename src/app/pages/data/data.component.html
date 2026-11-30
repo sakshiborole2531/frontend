@@ -150,4 +150,4 @@
     <tr mat-header-row *matHeaderRowDef="['bu','plant','cat','code','name','batch','qty','value','status','expiry','ops']; sticky: true"></tr>
     <tr mat-row *matRowDef="let x; columns: ['bu','plant','cat','code','name','batch','qty','value','status','expiry','ops']"></tr>
   </table></div>
-  <mat-paginator #inventoryPager [pageSizeOptions]="[25, 50, 100]"></mat-paginator></div>
+  <mat-paginator [length]="inventoryTotal()" [pageIndex]="inventoryPageIndex()" [pageSize]="inventoryPageSize()" [pageSizeOptions]="[25, 50, 100]" (page)="onInventoryPage($event)"></mat-paginator></div>

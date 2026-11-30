@@ -13,6 +13,9 @@ import {
   DataIssue,
   DataQualityResponse,
   Filter,
+  ImportResult,
+  InventoryCounts,
+  InventoryPage,
   LegacyDataIssue,
   Masters,
   Me,
@@ -42,6 +45,13 @@ export class ApiService {
 
   // inventory
   inventory(f: Partial<Filter>) { return this.get<CalcItem[]>('/inventory', f); }
+  /** Server-side page: backend owns the record count; the UI only renders the returned rows. */
+  inventoryPage(f: Partial<Filter>, page: number, size: number): Observable<InventoryPage<CalcItem>> {
+    return this.get<InventoryPage<CalcItem>>('/inventory/page', { ...f, page, size }).pipe(
+      map(r => ({ ...r, records: r.records ?? r.content ?? [] }))
+    );
+  }
+  inventoryCounts(f: Partial<Filter>) { return this.get<InventoryCounts>('/inventory/counts', f); }
   item(id: number) { return this.get<CalcItem>('/inventory/' + id); }
   saveItem(id: number | null, body: unknown) { return id ? this.put<CalcItem>('/inventory/' + id, body) : this.post<CalcItem>('/inventory', body); }
   deleteItem(id: number) { return this.delete<void>('/inventory/' + id); }
@@ -67,10 +77,11 @@ export class ApiService {
     return this.post<RevokeResult>('/data-quality/lots/revoke', { lot, reason });
   }
   clearInventory() { return this.http.delete<{ deleted: number }>(this.base + '/inventory', { params: this.params({ confirm: 'DELETE ALL' }) }); }
-  importFile(file: File, format: string, mode: string, asOf: string | null, preview: boolean) {
+  /** Sends the complete browser File as multipart/form-data — no slicing or row limiting. */
+  importFile(file: File, format: string, mode: string, asOf: string | null, preview: boolean): Observable<ImportResult> {
     const fd = new FormData();
     fd.append('file', file, file.name);
-    return this.http.post<any>(this.base + '/inventory/import', fd, {
+    return this.http.post<ImportResult>(this.base + '/inventory/import', fd, {
       params: this.params({ format, mode, asOf, preview })
     }).pipe(timeout(600_000));
   }

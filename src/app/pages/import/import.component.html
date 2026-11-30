@@ -22,7 +22,9 @@
   </div>
 </div>
 
-<div class="steps"><span class="done"><i>1</i>Download template</span><span [class.done]="res()" [class.on]="!res()"><i>2</i>Upload file</span><span [class.on]="res()"><i>3</i>Preview &amp; validate</span><span><i>4</i>Confirm import</span></div>
+@if (importError()) {<div class="autherr" style="margin-bottom:14px"><b>Import failed.</b> {{ importError() }}</div>}
+
+<div class="steps"><span class="done"><i>1</i>Download template</span><span [class.done]="res() || committedResult()" [class.on]="!res() && !committedResult()"><i>2</i>Upload file</span><span [class.on]="res()"><i>3</i>Preview &amp; validate</span><span [class.done]="committedResult()"><i>4</i>Confirm import</span></div>
 <div class="grid2">
   <div class="panel">
     <h2 style="display:flex;align-items:center;gap:8px"><ic n="download" [size]="18" style="color:var(--orange)"/> Import templates</h2>
@@ -133,9 +135,11 @@
 <div class="panel"><h2>Preview — {{ r.file }}</h2><div class="desc">{{ r.rowsRead }} rows read · format {{ r.format }} · mode <b>{{ r.mode }}</b></div>
   @if (r.missingColumns.includes('code') || r.missingColumns.includes('plant')) { <div class="note" style="border-color:var(--red);margin-bottom:12px"><b style="color:var(--red)">Key columns not found.</b> Choose the correct file format or use the template headers.</div> }
   <div class="cards">
+    <div class="card"><div class="label">Total Excel rows</div><div class="value">{{ r.rowsRead }}</div><div class="sub">read from the uploaded file</div></div>
     <div class="card t-green"><div class="label">Ready to import</div><div class="value green">{{ r.ready }}</div><div class="sub">{{ r.mode === 'upsert' ? r.added + ' new · ' + r.updated + ' updates' : '' }}</div></div>
-    <div class="card t-amber"><div class="label">With warnings</div><div class="value amber">{{ r.warnings }}</div><div class="sub">imported — review in Data Quality</div></div>
-    <div class="card t-red"><div class="label">Skipped</div><div class="value red">{{ r.skipped }}</div><div class="sub">excluded SAP types or errors</div></div>
+    <div class="card t-amber"><div class="label">Validation warnings</div><div class="value amber">{{ r.warnings }}</div><div class="sub">imported — review in Data Quality</div></div>
+    <div class="card t-red"><div class="label">Failed</div><div class="value red">{{ r.failed ?? failedRows().length }}</div><div class="sub">rows with validation errors</div></div>
+    <div class="card t-red"><div class="label">Skipped</div><div class="value red">{{ r.skipped }}</div><div class="sub">excluded types · {{ r.duplicates ?? 0 }} duplicate rows</div></div>
     <div class="card"><div class="label">Value to import</div><div class="value">{{ r.value | inr }}</div></div>
   </div>
   <div class="toolbar">
@@ -148,6 +152,8 @@
       }
     </button>
     <button class="btn secondary" (click)="res.set(null)" [disabled]="busy()">Cancel</button>
+    @if (reportRows().length) {<button class="btn secondary small" (click)="downloadReport('failed')">Download failed/excluded rows ({{ reportRows().length }})</button>}
+    @if (warningRows().length) {<button class="btn secondary small" (click)="downloadReport('warning')">Download warnings ({{ warningRows().length }})</button>}
     <span class="spacer"></span>
     <div class="seg-tabs">
       <button [class.on]="rowFilter() === 'all'" (click)="rowFilter.set('all')">All</button>
@@ -157,10 +163,39 @@
   </div>
   <div class="tablewrap"><table><thead><tr><th>Row</th><th>Status</th><th>Plant</th><th>Category</th><th>Code</th><th>Description</th><th>Batch</th><th class="num">U / Q / B</th><th class="num">Unit cost</th><th>GR date</th><th>SLED/BBD</th><th>Issues</th></tr></thead><tbody>
     @for (x of rows(); track x.row) { <tr><td>{{ x.row }}</td><td><span class="tag {{ x.status === 'OK' ? 'ok' : x.status === 'Warning' ? 'warn' : x.status === 'Excluded' ? 'mat' : 'bad' }}">{{ x.status }}</span></td>
-      <td>{{ x.record.plant }}</td><td>{{ short[x.record.matType] }}{{ x.record.dept ? ' · ' + x.record.dept : '' }}</td><td>{{ x.record.code }}</td><td>{{ x.record.name }}</td><td>{{ x.record.batch || '–' }}</td>
+      <td>{{ x.record.plant }}</td><td>{{ short[x.record.matType || ''] }}{{ x.record.dept ? ' · ' + x.record.dept : '' }}</td><td>{{ x.record.code }}</td><td>{{ x.record.name }}</td><td>{{ x.record.batch || '–' }}</td>
       <td class="num">{{ x.record.u | qty }} / {{ x.record.q | qty }} / {{ x.record.b | qty }}</td><td class="num">{{ x.record.unitCost | qty }}</td><td>{{ x.record.receiptDate | dt }}</td><td>{{ x.record.expiryDate | dt }}</td>
       <td class="wrap">@for (e of x.errors; track e) {<span class="tag bad">{{ e }}</span>}@for (w of x.warnings; track w) {<span class="tag warn">{{ w }}</span>}</td></tr> }
   </tbody></table></div></div>
+}
+@if (committedResult(); as cr) {
+<div class="gap"></div>
+<div class="panel"><h2>Import summary — {{ cr.file }}</h2><div class="desc">{{ cr.format }} · {{ cr.mode }} · backend-confirmed result</div>
+  @if (resultSummary(); as s) {
+  <div class="cards">
+    <div class="card"><div class="label">Total rows</div><div class="value">{{ s.totalRows }}</div><div class="sub">rows processed by the backend</div></div>
+    <div class="card t-green"><div class="label">Successfully imported</div><div class="value green">{{ s.imported }}</div><div class="sub">{{ s.added }} new · {{ s.updated }} updated</div></div>
+    <div class="card"><div class="label">Updated</div><div class="value">{{ s.updated }}</div><div class="sub">existing records refreshed</div></div>
+    <div class="card t-red"><div class="label">Failed</div><div class="value red">{{ s.failed }}</div><div class="sub">validation errors</div></div>
+    <div class="card t-red"><div class="label">Skipped</div><div class="value red">{{ s.skipped }}</div><div class="sub">excluded types · {{ s.duplicates }} duplicate rows</div></div>
+    <div class="card t-amber"><div class="label">Validation warnings</div><div class="value amber">{{ s.warnings }}</div><div class="sub">records kept with warnings</div></div>
+  </div>
+  <div class="toolbar">
+    @if (reportRows().length) {<button class="btn secondary small" (click)="downloadReport('failed')">Download failed-row report ({{ reportRows().length }})</button>}
+    @if (warningRows().length) {<button class="btn secondary small" (click)="downloadReport('warning')">Download validation warnings ({{ warningRows().length }})</button>}
+    <span class="spacer"></span>
+    <button class="btn secondary small" (click)="committedResult.set(null)">Dismiss</button>
+  </div>
+  @if (activeResult()?.rows?.length) {
+  <div class="tablewrap"><table><thead><tr><th>Row</th><th>Status</th><th>Plant</th><th>Category</th><th>Code</th><th>Description</th><th>Batch</th><th class="num">U / Q / B</th><th class="num">Unit cost</th><th>GR date</th><th>SLED/BBD</th><th>Issues</th></tr></thead><tbody>
+    @for (x of rows(); track x.row) { <tr><td>{{ x.row }}</td><td><span class="tag {{ x.status === 'OK' ? 'ok' : x.status === 'Warning' ? 'warn' : x.status === 'Excluded' ? 'mat' : 'bad' }}">{{ x.status }}</span></td>
+      <td>{{ x.record.plant }}</td><td>{{ short[x.record.matType || ''] }}{{ x.record.dept ? ' · ' + x.record.dept : '' }}</td><td>{{ x.record.code }}</td><td>{{ x.record.name }}</td><td>{{ x.record.batch || '–' }}</td>
+      <td class="num">{{ x.record.u | qty }} / {{ x.record.q | qty }} / {{ x.record.b | qty }}</td><td class="num">{{ x.record.unitCost | qty }}</td><td>{{ x.record.receiptDate | dt }}</td><td>{{ x.record.expiryDate | dt }}</td>
+      <td class="wrap">@for (e of x.errors; track e) {<span class="tag bad">{{ e }}</span>}@for (w of x.warnings; track w) {<span class="tag warn">{{ w }}</span>}</td></tr> }
+  </tbody></table></div>
+  }
+  }
+</div>
 }
 <div class="gap"></div>
 <div class="panel"><h2>Export</h2><div class="desc">Exports respect your data access and the current filters.</div>
