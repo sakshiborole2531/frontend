@@ -1,9 +1,14 @@
 @if (view() === 'goods' || view() === 'status' || view() === 'aging' || view() === 'expiry' || view() === 'cons') {
   <filter-bar [hideBuPlant]="true" [recordCountText]="recordCountText()"/>
-  <div class="pagehead">
-    <button type="button" class="backbtn" (click)="goBack()" title="Back">←</button>
+  <div class="pagehead" [class.aging-head]="view() === 'aging'">
+    <button type="button" class="backbtn" (click)="goBack()" title="Back">
+      @if (view() === 'aging') { <span class="collapse-glyph">&minus;</span> } @else { &larr; }
+    </button>
     <div>
-      <div class="eb"><span class="scopetag"><ic n="building" [size]="12"/>{{ scope.path().join(' › ') }}</span>Inventory</div>
+      <div class="eb">
+        <span class="scopetag"><ic n="building" [size]="12"/>{{ scope.path().join(' › ') }}</span>
+        @if (view() === 'aging') { <span class="aging-eb-suffix">INVENTORY</span> } @else { Inventory }
+      </div>
       <h2>{{ page()[0] }}@if (scope.level() !== 'org') { <span class="h2scope">— {{ scope.level() === 'bu' ? scope.filter().bu : scope.filter().plant }}</span> }</h2>
       <div class="q">{{ page()[1] }}</div>
     </div>
@@ -131,7 +136,8 @@
     <div class="gap"></div>
   }
   @case ('aging') {
-    <div class="toolbar">
+  <div class="aging-ui">
+    <div class="toolbar aging-controls">
       <div class="fgroup">
         <label>Category</label>
         <select [ngModel]="agingCat()" (ngModelChange)="set({ cat: $event })">
@@ -150,7 +156,7 @@
       </div>
     </div>
 
-    <div class="cards">
+    <div class="cards aging-cards">
       @for (b of bucketCards(); track b.b) {
         <div class="card click" [class.t-red]="b.i >= 4" [class.t-amber]="b.i === 3" [class.sel]="agingBucket() === b.b" (click)="set({ bucket: agingBucket() === b.b ? 'All' : b.b })">
           <div class="label">{{ b.b }} days</div>
@@ -160,42 +166,45 @@
       }
     </div>
 
-    <div class="grid2">
+    <div class="grid2 aging-insights">
       <div class="panel">
         <h2>Ageing Profile</h2>
         <div class="desc">Value by bucket · click a bar to filter</div>
-        <div class="chartbox">
+        <div class="chartbox aging-chartbox">
           <canvas [chart]="agingChart()"></canvas>
         </div>
       </div>
       <div class="panel">
         <h2>Aged Value by Category (&gt;{{ t().agingDays }} days)</h2>
         <div class="desc">Where aged inventory is lying</div>
-        <table class="plain">
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th class="num">Batches</th>
-              <th class="num">Aged value</th>
-              <th class="num">Of which restricted</th>
-              <th class="num">High-value items</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (r of agingCatTableRows(); track r.c) {
-              <tr (click)="set({ cat: r.c, bucket: '>180' })" style="cursor:pointer" [class.sel]="agingCat() === r.c">
-                <td>{{ r.c }}</td>
-                <td class="num">{{ r.n }}</td>
-                <td class="num"><b>{{ r.v | inr }}</b></td>
-                <td class="num">{{ r.restrictedVal | inr }}</td>
-                <td class="num">{{ r.hvCount }}</td>
+        <div class="aging-table-wrap">
+          <table class="plain aging-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th class="num">Batches</th>
+                <th class="num">Aged value</th>
+                <th class="num">Of which restricted</th>
+                <th class="num">High-value items</th>
               </tr>
-            }
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              @for (r of agingCatTableRows(); track r.c) {
+                <tr (click)="set({ cat: r.c, bucket: '>180' })" style="cursor:pointer" [class.sel]="agingCat() === r.c">
+                  <td>{{ r.c }}</td>
+                  <td class="num">{{ r.n }}</td>
+                  <td class="num aged">{{ r.v | inr }}</td>
+                  <td class="num restricted">{{ r.restrictedVal | inr }}</td>
+                  <td class="num">{{ r.hvCount }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
-    <div class="gap"></div>
+  </div>
+  <div class="gap"></div>
   }
   @case ('expiry') {
     <div class="cards">
@@ -274,7 +283,7 @@
 }
 
 @if (view() !== 'goods' || p('cat') !== 'All') {
-<div class="panel">
+<div class="panel" [class.aging-detail-panel]="view() === 'aging'">
   @if (view() === 'status') {
     <h2 class="status-detail-head">{{ p('st') === 'All' ? 'All' : p('st') }} Stock — Detail</h2>
     <div class="toolbar">

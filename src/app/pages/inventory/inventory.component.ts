@@ -7,7 +7,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatPaginator, MatPaginatorModule } from '@angular/material/paginator';
 import { MatSort, MatSortModule } from '@angular/material/sort';
 import { MatTableDataSource, MatTableModule } from '@angular/material/table';
-import { ChartConfiguration } from 'chart.js';
+import { ChartConfiguration, Plugin } from 'chart.js';
 import { ApiService } from '../../core/api.service';
 import { AuthService } from '../../core/auth.service';
 import { ScopeService } from '../../core/scope.service';
@@ -35,6 +35,30 @@ const DEPT_SCOPE: Record<string, string> = {
   Other: 'Consumables not falling under the above four departments'
 };
 
+/** Distinct bucket colours used by the Inventory Aging profile chart. */
+const AGING_BAR_COLORS = ['#22a06b', '#2f6fed', '#f2b632', '#f59e0b', '#ef4444'];
+
+/** Draws the lakh value above each bar without adding a new charting library. */
+const agingValueLabels: Plugin = {
+  id: 'agingValueLabels',
+  afterDatasetsDraw(chart: any) {
+    const ctx = chart.ctx;
+    const bars: any[] = chart.getDatasetMeta(0).data;
+    const navy = getComputedStyle(document.documentElement).getPropertyValue('--navy').trim() || '#1d2b4f';
+    ctx.save();
+    ctx.font = '700 10px "Plus Jakarta Sans", "Segoe UI", Roboto, sans-serif';
+    ctx.fillStyle = navy;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    bars.forEach((bar, i) => {
+      const raw = Number(chart.data.datasets[0].data[i] ?? 0);
+      const value = raw.toFixed(1);
+      ctx.fillText(value, bar.x, bar.y - 6);
+    });
+    ctx.restore();
+  }
+};
+
 /** Inventory analysis pages (category drill-down, stock status, aging, expiry, consumables). */
 @Component({
   standalone: true,
@@ -51,6 +75,101 @@ const DEPT_SCOPE: Record<string, string> = {
     }
     .status-detail-head {
       margin: 0 0 8px;
+    }
+
+    /* ---------- Inventory Aging: compact reference-style layout ---------- */
+    .aging-head { margin: 12px 0 12px; gap: 11px; align-items: flex-start; }
+    .aging-head .backbtn {
+      width: 30px; height: 30px; min-width: 30px; padding: 0;
+      display: flex; align-items: center; justify-content: center;
+      border-radius: 8px; align-self: center; font-size: 18px; line-height: 1;
+    }
+    .aging-head .collapse-glyph { display: block; margin-top: -3px; }
+    .aging-head .eb { display: flex; align-items: center; gap: 8px; font-size: 10px; letter-spacing: .13em; }
+    .aging-head .scopetag { background: var(--navy); color: var(--surface); padding: 2px 8px; font-size: 10px; }
+    .aging-head .aging-eb-suffix { color: var(--orange); font-weight: 800; }
+    .aging-head h2 { margin: 3px 0 2px; font-size: 20px; font-weight: 800; color: var(--navy); }
+    .aging-head .q { margin: 0; font-size: 12px; color: var(--mute); }
+
+    .aging-ui .aging-controls { display: flex; align-items: flex-end; gap: 26px; flex-wrap: wrap; margin-bottom: 14px; }
+    .aging-ui .aging-controls .fgroup { min-width: 220px; }
+    .aging-ui .aging-controls .fgroup > label {
+      font-size: 10px; font-weight: 800; letter-spacing: .1em;
+      color: var(--mute); text-transform: uppercase;
+    }
+    .aging-ui .aging-controls select {
+      width: 220px; height: 34px; padding: 0 30px 0 10px;
+      border: 1px solid var(--border); border-radius: 8px;
+      background: var(--surface); color: var(--navy); font-size: 12px;
+    }
+    .aging-ui .seg-tabs {
+      display: inline-flex; flex-wrap: wrap; gap: 3px; padding: 3px;
+      border: 1px solid var(--border); border-radius: 9px; background: var(--surface);
+    }
+    .aging-ui .seg-tabs button {
+      border: 0; border-radius: 7px; background: transparent;
+      padding: 7px 12px; font-size: 11.5px; font-weight: 700; color: var(--mute);
+      white-space: nowrap;
+    }
+    .aging-ui .seg-tabs button.on { background: var(--orange-bg); color: var(--orange); }
+    :host-context([data-theme="dark"]) .aging-ui .seg-tabs button.on { background: var(--orange); color: #fff; }
+
+    .aging-ui .aging-cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .aging-ui .aging-cards .card {
+      min-height: 86px; padding: 12px 14px 12px 16px;
+      border: 1px solid var(--border); border-radius: 10px;
+      box-shadow: var(--shadow); background: var(--surface);
+    }
+    .aging-ui .aging-cards .card::before { left: 0; top: 12px; bottom: 12px; width: 3px; }
+    .aging-ui .aging-cards .card.t-amber { --acc: var(--amber); }
+    .aging-ui .aging-cards .card.t-red { --acc: var(--red); }
+    .aging-ui .aging-cards .card.click::after { right: 10px; top: 10px; font-size: 14px; }
+    .aging-ui .aging-cards .card .label { font-size: 10px; letter-spacing: .08em; }
+    .aging-ui .aging-cards .card .value { font-size: 18px; margin-top: 5px; }
+    .aging-ui .aging-cards .card .sub { font-size: 10.5px; margin-top: 3px; }
+
+    .aging-ui .aging-insights { grid-template-columns: minmax(0, 1fr) minmax(0, 1.06fr); gap: 14px; align-items: stretch; margin-bottom: 0; }
+    .aging-ui .aging-insights .panel {
+      display: flex; flex-direction: column; min-height: 320px; margin: 0;
+      padding: 14px 16px; border-radius: 10px; border: 1px solid var(--border);
+      box-shadow: var(--shadow); overflow: hidden;
+    }
+    .aging-ui .aging-insights h2 { margin: 0; font-size: 13px; font-weight: 800; color: var(--navy); }
+    .aging-ui .aging-insights .desc { margin: 3px 0 8px; font-size: 10.5px; color: var(--mute); }
+    .aging-ui .aging-chartbox { height: auto; flex: 1; min-height: 232px; }
+    .aging-ui .aging-table-wrap { flex: 1; overflow-x: auto; }
+    .aging-ui .aging-table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    .aging-ui .aging-table th {
+      padding: 6px; color: var(--mute); font-size: 9.5px; font-weight: 800;
+      letter-spacing: .07em; text-transform: uppercase; white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+    }
+    .aging-ui .aging-table td {
+      padding: 7px 6px; color: var(--navy); white-space: nowrap;
+      border-bottom: 1px solid var(--border);
+    }
+    .aging-ui .aging-table tbody tr:last-child td { border-bottom: 0; }
+    .aging-ui .aging-table th.num, .aging-ui .aging-table td.num { text-align: right; }
+    .aging-ui .aging-table td.aged { font-weight: 800; }
+    .aging-ui .aging-table td.restricted { color: var(--mute); }
+    .aging-ui .aging-table tbody tr:hover td { background: var(--surface2); }
+    .aging-ui .aging-table tbody tr.sel td { background: var(--orange-bg); }
+
+    .aging-detail-panel { border-radius: 10px; padding: 14px 16px; }
+    .aging-detail-panel h2 { margin: 0; font-size: 13px; font-weight: 800; color: var(--navy); }
+    .aging-detail-panel .desc { margin: 3px 0 10px; font-size: 11px; color: var(--mute); }
+    .aging-detail-panel .toolbar { margin: 0 0 8px; }
+
+    @media (max-width: 1100px) {
+      .aging-ui .aging-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+    @media (max-width: 820px) {
+      .aging-ui .aging-insights { grid-template-columns: 1fr; }
+      .aging-ui .aging-insights .panel { min-height: 300px; }
+    }
+    @media (max-width: 680px) {
+      .aging-ui .aging-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .aging-ui .aging-controls .fgroup, .aging-ui .aging-controls select { width: 100%; min-width: 0; }
     }
   `]
 })
@@ -256,27 +375,57 @@ export class InventoryComponent {
         labels: cards.map(c => c.b + 'd'),
         datasets: [{
           data: cards.map(c => +(c.v / 1e5).toFixed(1)),
-          backgroundColor: 'rgba(148, 163, 184, 0.28)',
-          borderColor: 'rgba(148, 163, 184, 0.45)',
-          borderWidth: 1,
-          borderRadius: 4,
-          maxBarThickness: 96
+          backgroundColor: AGING_BAR_COLORS,
+          hoverBackgroundColor: AGING_BAR_COLORS,
+          borderColor: AGING_BAR_COLORS,
+          borderWidth: 0,
+          borderRadius: 3,
+          borderSkipped: false,
+          barPercentage: 0.62,
+          categoryPercentage: 0.78,
+          maxBarThickness: 76
         }]
       },
+      plugins: [agingValueLabels],
       options: {
         maintainAspectRatio: false,
-        layout: { padding: { top: 18 } },
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        layout: { padding: { top: 22, right: 6, bottom: 0, left: 0 } },
         plugins: {
           legend: { display: false },
           tooltip: {
+            backgroundColor: '#1d2b4f',
+            padding: 9,
+            displayColors: false,
             callbacks: {
-              label: c => `₹${Number(c.raw).toLocaleString('en-IN')} L`
+              title: items => items.length ? items[0].label : '',
+              label: c => {
+                const card = cards[c.dataIndex];
+                const lakh = Number(c.raw).toLocaleString('en-IN', { maximumFractionDigits: 1 });
+                return `₹${lakh} L · ${card.n} records`;
+              }
             }
           }
         },
         scales: {
-          y: { beginAtZero: true, title: { display: true, text: '₹ Lakh' } },
-          x: { grid: { display: false } }
+          y: {
+            beginAtZero: true,
+            border: { display: false },
+            grid: { color: '#eef1f6', drawTicks: false },
+            ticks: {
+              color: '#7b8796',
+              font: { size: 10 },
+              padding: 6,
+              callback: v => Number(v).toLocaleString('en-IN')
+            },
+            title: { display: true, text: '₹ Lakh', color: '#7b8796', font: { size: 10, weight: 600 } }
+          },
+          x: {
+            border: { display: false },
+            grid: { display: false },
+            ticks: { color: '#4b5b73', font: { size: 9.5, weight: 600 }, maxRotation: 0, autoSkip: false, padding: 4 }
+          }
         },
         onClick: (_e, els) => {
           if (els.length) {
