@@ -16,8 +16,10 @@ export const routes: Routes = [
       { path: 'actions/:view', data: { perm: 'view.actions' }, loadComponent: () => import('./pages/actions/actions.component').then(m => m.ActionsComponent) },
       { path: 'reports', data: { perm: 'view.inventory' }, loadComponent: () => import('./pages/reports/reports.component').then(m => m.ReportsComponent) },
       { path: 'import', data: { perm: ['import.data', 'export.data'] }, loadComponent: () => import('./pages/import/import.component').then(m => m.ImportComponent) },
+      { path: 'sap', data: { perm: ['sap.config', 'masters.edit'] }, loadComponent: () => import('./pages/sap/sap-integration.component').then(m => m.SapIntegrationComponent) },
       { path: 'data', data: { perm: ['data.edit', 'data.approve'] }, loadComponent: () => import('./pages/data/data.component').then(m => m.DataComponent) },
       { path: 'masters', data: { perm: 'masters.edit' }, loadComponent: () => import('./pages/masters/masters.component').then(m => m.MastersComponent) },
+      { path: 'audit', data: { perm: 'audit.view', title: 'Audit History' }, loadComponent: () => import('./pages/audit-history/audit-history.component').then(m => m.AuditHistoryComponent) },
       { path: 'users', data: { perm: ['users.manage', 'audit.view'] }, loadComponent: () => import('./pages/users/users.component').then(m => m.UsersComponent) },
       { path: 'profile', loadComponent: () => import('./pages/profile/profile.component').then(m => m.ProfileComponent) }
     ]

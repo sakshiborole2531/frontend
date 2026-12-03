@@ -1,0 +1,144 @@
+<div class="pagehead">
+  <div>
+    <div class="eb">Configuration</div>
+    <h2 class="audit-page-title">Audit History</h2>
+    <div class="q">Review actions, changes, users, sources and status across the application</div>
+  </div>
+</div>
+
+@if (error()) { <div class="autherr" style="margin-bottom:12px"><b>Request failed.</b> {{ error() }}</div> }
+
+<div class="panel audit-page">
+  <div class="audit-toolbar">
+    <div class="fsel" style="height:34px;min-width:260px;flex:1 1 260px;max-width:420px">
+      <span class="ic"><ic n="search" [size]="15"/></span>
+      <input type="text" placeholder="Search user, activity or detail" [ngModel]="search()" (ngModelChange)="search.set($event)" (keydown.enter)="applyFilters()">
+    </div>
+    <button type="button" class="btn secondary small" (click)="applyFilters()">Search</button>
+    <button type="button" class="btn secondary small" (click)="clearFilters()">Clear Filters</button>
+    <span class="spacer"></span>
+    <span class="hint">{{ filteredRows().length }} shown · {{ totalElements() }} total</span>
+  </div>
+
+  <div class="audit-filters">
+    <div class="fgroup">
+      <label>Date from</label>
+      <input type="date" [ngModel]="from()" (ngModelChange)="from.set($event)">
+    </div>
+    <div class="fgroup">
+      <label>Date to</label>
+      <input type="date" [ngModel]="to()" (ngModelChange)="to.set($event)">
+    </div>
+    <div class="fgroup">
+      <label>User</label>
+      <input type="text" placeholder="Username or name" [ngModel]="user()" (ngModelChange)="user.set($event)">
+    </div>
+    <div class="fgroup">
+      <label>Module</label>
+      <input type="text" placeholder="Module" [ngModel]="module()" (ngModelChange)="module.set($event)">
+    </div>
+    <div class="fgroup">
+      <label>Action</label>
+      <input type="text" placeholder="Action" [ngModel]="action()" (ngModelChange)="action.set($event)">
+    </div>
+    <div class="fgroup">
+      <label>Status</label>
+      <input type="text" placeholder="Status" [ngModel]="status()" (ngModelChange)="status.set($event)">
+    </div>
+    <div class="fgroup">
+      <label>Source</label>
+      <input type="text" placeholder="Source" [ngModel]="source()" (ngModelChange)="source.set($event)">
+    </div>
+    <div class="fgroup" style="align-self:end">
+      <button type="button" class="btn small" style="width:100%" (click)="applyFilters()">Apply Filters</button>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="hint" style="margin:12px 0">Loading audit history…</div>
+  }
+
+  <div class="tablewrap audit-table-wrap">
+    <table class="plain audit-table">
+      <thead>
+        <tr>
+          <th><button type="button" (click)="setSort('at')">Date &amp; Time {{ sortIcon('at') }}</button></th>
+          <th><button type="button" (click)="setSort('user')">User {{ sortIcon('user') }}</button></th>
+          <th><button type="button" (click)="setSort('module')">Module {{ sortIcon('module') }}</button></th>
+          <th><button type="button" (click)="setSort('action')">Action {{ sortIcon('action') }}</button></th>
+          <th><button type="button" (click)="setSort('entity')">Screen/Entity {{ sortIcon('entity') }}</button></th>
+          <th><button type="button" (click)="setSort('description')">Description {{ sortIcon('description') }}</button></th>
+          <th><button type="button" (click)="setSort('source')">Source {{ sortIcon('source') }}</button></th>
+          <th><button type="button" (click)="setSort('status')">Status {{ sortIcon('status') }}</button></th>
+          <th>View</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (a of sortedRows(); track a.id) {
+          <tr>
+            <td class="hint">{{ timestampOf(a) ? fmtDT(timestampOf(a)) : '—' }}</td>
+            <td><b>{{ userOf(a) }}</b><div class="hint">{{ usernameOf(a) !== userOf(a) ? usernameOf(a) : '' }}</div></td>
+            <td>{{ moduleOf(a) }}</td>
+            <td>{{ actionOf(a) }}</td>
+            <td class="audit-wrap">{{ entityOf(a) }}@if (entityIdOf(a) !== '—') { <div class="hint">ID {{ entityIdOf(a) }}</div> }</td>
+            <td class="audit-wrap">{{ descriptionOf(a) || '—' }}</td>
+            <td>{{ sourceOf(a) }}</td>
+            <td><span class="tag {{ statusClass(a) }}">{{ statusOf(a) }}</span></td>
+            <td><button type="button" class="btn secondary small" (click)="viewDetails(a)">View</button></td>
+          </tr>
+        } @empty {
+          <tr><td colspan="9" class="empty">No audit records match the current filters</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+
+  <div class="audit-pagination">
+    <button type="button" class="btn ghost small" [disabled]="page() === 0" (click)="prevPage()">‹ Prev</button>
+    <span class="hint">Page {{ page() + 1 }} / {{ totalPages() || 1 }}</span>
+    <button type="button" class="btn ghost small" [disabled]="page() + 1 >= totalPages()" (click)="nextPage()">Next ›</button>
+    <span class="spacer"></span>
+    <label class="hint">Rows per page
+      <select [ngModel]="size()" (ngModelChange)="changeSize($event)" style="margin-left:6px;height:30px">
+        <option [ngValue]="25">25</option>
+        <option [ngValue]="50">50</option>
+        <option [ngValue]="100">100</option>
+        <option [ngValue]="200">200</option>
+      </select>
+    </label>
+  </div>
+</div>
+
+@if (selected(); as a) {
+  <div class="panel audit-details">
+    <div class="toolbar" style="margin-bottom:8px">
+      <h2 style="margin:0">Audit Details</h2>
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary small" (click)="closeDetails()">Close</button>
+    </div>
+
+    <div class="kv audit-details-grid">
+      <div><span>Complete description</span><b class="audit-wrap">{{ descriptionOf(a) || '—' }}</b></div>
+      <div><span>Timestamp</span><b>{{ timestampOf(a) ? fmtDT(timestampOf(a)) : '—' }}</b></div>
+      <div><span>User</span><b>{{ userOf(a) }}</b><div class="hint">{{ usernameOf(a) !== userOf(a) ? usernameOf(a) : '' }}</div></div>
+      <div><span>Action</span><b>{{ actionOf(a) }}</b></div>
+      <div><span>Module</span><b>{{ moduleOf(a) }}</b></div>
+      <div><span>Entity</span><b>{{ entityOf(a) }}</b></div>
+      <div><span>Entity ID</span><b>{{ entityIdOf(a) }}</b></div>
+      <div><span>IP Address</span><b>{{ ipAddressOf(a) }}</b></div>
+      <div><span>Source</span><b>{{ sourceOf(a) }}</b></div>
+      <div><span>Status</span><span class="tag {{ statusClass(a) }}">{{ statusOf(a) }}</span></div>
+    </div>
+
+    <div class="audit-json" style="margin-top:12px">
+      <div class="fgroup">
+        <label>Old Value</label>
+        <pre>{{ prettyJson(oldValueOf(a)) }}</pre>
+      </div>
+      <div class="fgroup">
+        <label>New Value</label>
+        <pre>{{ prettyJson(newValueOf(a)) }}</pre>
+      </div>
+    </div>
+  </div>
+}

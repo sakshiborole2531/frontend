@@ -134,6 +134,79 @@ export class DashboardComponent {
   w(v: number, base: number) { return base ? v / base * 100 : 0; }
   maxOf(list: any[], k = 'v') { return Math.max(1, ...list.map(r => (r[k] ?? (r.u + r.q + r.b)) || 0)); }
 
+  /**
+   * Unit-level "Category-wise position" rows.
+   * The backend now returns fully aggregated `categoryPosition.rows` from the same filtered
+   * inventory and action data as the location-wise position. A client-side fallback remains
+   * only for older saved dashboard snapshots that predate that API field.
+   */
+  categoryRows = computed(() => {
+    const d = this.d();
+    const backendRows = d?.categoryPosition?.rows;
+    if (Array.isArray(backendRows)) {
+      return backendRows.map((r: any) => ({
+        key: String(r.category ?? r.key ?? ''),
+        label: String(r.label ?? r.category ?? r.key ?? ''),
+        n: Number(r.batches ?? r.batchCount ?? r.n ?? 0),
+        v: Number(r.totalValue ?? r.v ?? 0),
+        share: Number(r.share ?? 0),
+        u: Number(r.unrestricted ?? r.unrestrictedValue ?? r.u ?? 0),
+        q: Number(r.quality ?? r.qualityValue ?? r.q ?? 0),
+        b: Number(r.blocked ?? r.blockedValue ?? r.b ?? 0),
+        aged: Number(r.agedOver180 ?? r.aged ?? 0),
+        exp: Number(r.expiryWithin180 ?? r.exp ?? 0),
+        expd: Number(r.expired ?? r.expd ?? 0),
+        cons: Number(r.consumables ?? r.cons ?? 0),
+        exc: Number(r.exceptions ?? r.exc ?? 0),
+        open: Number(r.open ?? 0),
+        overdue: Number(r.overdue ?? 0)
+      })).filter((r: any) => r.n > 0 || r.v > 0);
+    }
+
+    const t = this.t();
+    const summary = (d?.byCategory ?? []) as any[];
+    const totalValue = Number(this.tot().v ?? 0);
+    const items = this.items();
+    const byCat = new Map<string, CalcItem[]>();
+    for (const x of items) {
+      const c = x.matType || 'Unassigned';
+      const list = byCat.get(c) ?? [];
+      list.push(x);
+      byCat.set(c, list);
+    }
+    const sumValue = (rows: CalcItem[]) => rows.reduce((a, x) => a + (x.value || 0), 0);
+
+    return summary
+      .map(r => {
+        const category = String(r.category ?? r.c ?? '');
+        const rows = byCat.get(category) ?? [];
+        const v = Number(r.totalValue ?? r.v ?? 0);
+        const agedRows = rows.filter(x => x.age !== null && x.age > t.agingDays);
+        const expRows = rows.filter(x => x.rsl !== null && x.rsl >= 0 && x.rsl <= t.expiryDays);
+        const expdRows = rows.filter(x => x.rsl !== null && x.rsl < 0);
+        const consRows = rows.filter(x => x.matType === 'Consumable');
+        const exc = rows.filter(x => realFlags(x.flags ?? []).length > 0).length;
+        return {
+          key: category,
+          label: category,
+          n: Number(r.batchCount ?? r.n ?? 0),
+          v,
+          share: totalValue > 0 ? (v * 100) / totalValue : 0,
+          u: Number(r.unrestrictedValue ?? r.u ?? 0),
+          q: Number(r.qualityValue ?? r.q ?? 0),
+          b: Number(r.blockedValue ?? r.b ?? 0),
+          aged: Number(r.agedOver180 ?? sumValue(agedRows)),
+          exp: Number(r.expiryWithin180 ?? sumValue(expRows)),
+          expd: Number(r.expired ?? sumValue(expdRows)),
+          cons: Number(r.consumables ?? sumValue(consRows)),
+          exc: Number(r.exceptions ?? exc),
+          open: Number(r.open ?? 0),
+          overdue: Number(r.overdue ?? 0)
+        };
+      })
+      .filter(r => r.n > 0 || r.v > 0);
+  });
+
   selectedLocChild = computed(() => {
     const loc = this.scope.filter().loc;
     if (!loc || loc === 'All') return null;
@@ -189,6 +262,11 @@ export class DashboardComponent {
       const newLoc = currentLoc === k.key ? 'All' : k.key;
       this.scope.set({ loc: newLoc });
     }
+  }
+  /** Unit-level category rows filter by category instead of storage location. */
+  selectCategory(cat: string) {
+    const current = this.scope.filter().cat;
+    this.scope.set({ cat: current === cat ? 'All' : cat, loc: 'All' });
   }
   up(i: number) { if (i === 0) this.scope.goScope('All'); else this.scope.goScope(this.scope.filter().bu); }
   go(link: string, q: Record<string, string> = {}) { this.router.navigate([link], { queryParams: q }); }

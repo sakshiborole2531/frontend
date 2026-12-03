@@ -92,6 +92,7 @@
           [loading]="autoLoading()"
           [saving]="autoSaving()"
           [running]="autoRunning()"
+          [enabledLabel]="autoStatus().enabledLabel || ''"
           [selectedFileName]="autoSelectedFile()?.name || ''"
           [validationError]="autoValidationError()"
           [errorMessage]="autoErrorMessage()"

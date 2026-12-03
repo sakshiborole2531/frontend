@@ -220,30 +220,52 @@
       @empty { <tr><td colspan="4" class="empty">No open actions</td></tr> }</tbody></table></div>
 </div>
 
-<div class="dsec"><span class="dsn">4</span><div><h3>{{ d.level === 'org' ? 'Business Unit-wise comparison' : d.level === 'bu' ? 'Unit-wise comparison — ' + d.bu : 'Storage-location position — ' + d.plant }}</h3><p>{{ d.level === 'org' ? 'How do the business units compare? Click a row to open that business unit.' : d.level === 'bu' ? 'How do the units compare? Click a row to open that unit.' : 'Where is the value concentrated within this unit?' }}</p></div></div>
-<div class="panel"><div class="tablewrap" style="max-height:none"><table class="cmptbl"><thead><tr><th>{{ d.level === 'org' ? 'Business unit' : d.level === 'bu' ? 'Unit' : 'Location' }}</th><th class="num">Batches</th><th class="num">Total value</th><th class="num">Share</th><th class="num">Unrestricted</th><th class="num">Quality</th><th class="num">Blocked</th><th class="num">Aged &gt;{{ t().agingDays }}d</th><th class="num">Expiry ≤{{ t().expiryDays }}d</th><th class="num">Expired</th><th class="num">Consumables</th><th class="num">Exceptions</th><th class="num">Open / overdue</th></tr></thead><tbody>
-  @for (k of d.children; track k.key) {
-    <tr (click)="kid(k)" style="cursor:pointer" [class.on]="k.kind === 'loc' && scope.filter().loc === k.key" [class.sel]="k.kind === 'loc' && scope.filter().loc === k.key">
-      <td><b>{{ k.label || (k.key + (k.kind === 'bu' ? ' Business Unit' : '')) }}</b></td>
-      <td class="num">{{ k.agg.n }}</td>
-      <td class="num"><b>{{ k.agg.v | inr }}</b></td>
-      <td class="num">{{ k.share != null ? (+k.share).toFixed(1) + '%' : pctT(k.agg.v) }}</td>
-      <td class="num">{{ k.agg.u | inr }}</td>
-      <td class="num">{{ k.agg.q | inr }}</td>
-      <td class="num" style="color:var(--red)">{{ k.agg.b | inr }}</td>
-      <td class="num">{{ k.agg.aged | inr }}</td>
-      <td class="num">{{ k.agg.exp | inr }}</td>
-      <td class="num">{{ k.agg.expd | inr }}</td>
-      <td class="num">{{ k.agg.cons | inr }}</td>
-      <td class="num">{{ k.agg.exc }}</td>
-      <td class="num">{{ k.open }} / <span style="color:var(--red)">{{ k.overdue }}</span></td>
-    </tr>
+<div class="dsec"><span class="dsn">4</span><div><h3>{{ d.level === 'org' ? 'Business Unit-wise comparison' : d.level === 'bu' ? 'Unit-wise comparison — ' + d.bu : 'Category-wise position — ' + d.plant }}</h3><p>{{ d.level === 'org' ? 'How do the business units compare? Click a row to open that business unit.' : d.level === 'bu' ? 'How do the units compare? Click a row to open that unit.' : 'Where is the value concentrated within this unit?' }}</p></div></div>
+<div class="panel"><div class="tablewrap" style="max-height:none"><table class="cmptbl"><thead><tr><th>{{ d.level === 'org' ? 'Business unit' : d.level === 'bu' ? 'Unit' : 'Category' }}</th><th class="num">Batches</th><th class="num">Total value</th><th class="num">Share</th><th class="num">Unrestricted</th><th class="num">Quality</th><th class="num">Blocked</th><th class="num">Aged &gt;{{ t().agingDays }}d</th><th class="num">Expiry ≤{{ t().expiryDays }}d</th><th class="num">Expired</th><th class="num">Consumables</th><th class="num">Exceptions</th><th class="num">Open / overdue</th></tr></thead><tbody>
+  @if (d.level === 'unit') {
+    @for (k of categoryRows(); track k.key) {
+      <tr (click)="selectCategory(k.key)" style="cursor:pointer" [class.sel]="scope.filter().cat === k.key">
+        <td><b>{{ k.label }}</b></td>
+        <td class="num">{{ k.n }}</td>
+        <td class="num"><b>{{ k.v | inr }}</b></td>
+        <td class="num">{{ k.share.toFixed(1) }}%</td>
+        <td class="num">{{ k.u | inr }}</td>
+        <td class="num">{{ k.q | inr }}</td>
+        <td class="num" style="color:var(--red)">{{ k.b | inr }}</td>
+        <td class="num">{{ k.aged | inr }}</td>
+        <td class="num">{{ k.exp | inr }}</td>
+        <td class="num">{{ k.expd | inr }}</td>
+        <td class="num">{{ k.cons | inr }}</td>
+        <td class="num">{{ k.exc }}</td>
+        <td class="num">{{ k.open }} / <span style="color:var(--red)">{{ k.overdue }}</span></td>
+      </tr>
+    } @empty {
+      <tr><td colspan="13" class="empty">No category data</td></tr>
+    }
+  } @else {
+    @for (k of d.children; track k.key) {
+      <tr (click)="kid(k)" style="cursor:pointer" [class.on]="k.kind === 'loc' && scope.filter().loc === k.key" [class.sel]="k.kind === 'loc' && scope.filter().loc === k.key">
+        <td><b>{{ k.label || (k.key + (k.kind === 'bu' ? ' Business Unit' : '')) }}</b></td>
+        <td class="num">{{ k.agg.n }}</td>
+        <td class="num"><b>{{ k.agg.v | inr }}</b></td>
+        <td class="num">{{ k.share != null ? (+k.share).toFixed(1) + '%' : pctT(k.agg.v) }}</td>
+        <td class="num">{{ k.agg.u | inr }}</td>
+        <td class="num">{{ k.agg.q | inr }}</td>
+        <td class="num" style="color:var(--red)">{{ k.agg.b | inr }}</td>
+        <td class="num">{{ k.agg.aged | inr }}</td>
+        <td class="num">{{ k.agg.exp | inr }}</td>
+        <td class="num">{{ k.agg.expd | inr }}</td>
+        <td class="num">{{ k.agg.cons | inr }}</td>
+        <td class="num">{{ k.agg.exc }}</td>
+        <td class="num">{{ k.open }} / <span style="color:var(--red)">{{ k.overdue }}</span></td>
+      </tr>
+    }
   }
   <tr class="totrow">
     <td>Total — {{ scope.title() }}</td>
     <td class="num">{{ tot().n }}</td>
     <td class="num">{{ tot().v | inr }}</td>
-    <td class="num">{{ tot().share != null ? tot().share + '%' : (tot().v ? '100%' : '0%') }}</td>
+    <td class="num">{{ tot().v ? '100%' : '0%' }}</td>
     <td class="num">{{ tot().u | inr }}</td>
     <td class="num">{{ tot().q | inr }}</td>
     <td class="num">{{ tot().b | inr }}</td>

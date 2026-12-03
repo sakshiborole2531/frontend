@@ -10,6 +10,8 @@ import {
   AutomaticImportStatus,
   AutomaticImportStatusCode,
   CalcItem,
+  SapImportSchedule,
+  SapImportScheduler,
   DashboardResponse,
   DataIssue,
   DataQualityResponse,
@@ -107,7 +109,8 @@ export class ApiService {
 
   // automatic daily SAP inventory import
   getAutomaticImportConfig(): Observable<AutomaticImportConfig> {
-    return this.get<AutomaticImportConfig>('/automatic-import/config').pipe(
+    return this.get<any>('/automatic-import/config').pipe(
+      map(dto => this.mapAutomaticImportConfig(dto)),
       catchError((e: HttpErrorResponse) => {
         if (e.status === 404 || e.status === 405 || e.status === 501) {
           return this.settings().pipe(map(s => this.parseAutoConfigFromSettings(s)));
@@ -118,7 +121,8 @@ export class ApiService {
   }
 
   saveAutomaticImportConfig(cfg: AutomaticImportConfig): Observable<AutomaticImportConfig> {
-    return this.put<AutomaticImportConfig>('/automatic-import/config', cfg).pipe(
+    return this.put<any>('/automatic-import/config', this.toAutomaticImportConfigRequest(cfg)).pipe(
+      map(dto => this.mapAutomaticImportConfig(dto)),
       catchError((e: HttpErrorResponse) => {
         if (e.status === 404 || e.status === 405 || e.status === 501) {
           const nextStatus: AutomaticImportStatusCode = !cfg.fileName
@@ -150,7 +154,8 @@ export class ApiService {
   }
 
   enableAutomaticImport(cfg?: AutomaticImportConfig): Observable<AutomaticImportStatus> {
-    return this.post<AutomaticImportStatus>('/automatic-import/enable', cfg ?? {}).pipe(
+    return this.post<any>('/automatic-import/enable', {}).pipe(
+      map(dto => this.mapAutomaticImportStatus(dto)),
       catchError((e: HttpErrorResponse) => {
         if (e.status === 404 || e.status === 405 || e.status === 501) {
           const startTime = cfg?.startTime || '06:00';
@@ -169,7 +174,8 @@ export class ApiService {
   }
 
   disableAutomaticImport(): Observable<AutomaticImportStatus> {
-    return this.post<AutomaticImportStatus>('/automatic-import/disable', {}).pipe(
+    return this.post<any>('/automatic-import/disable', {}).pipe(
+      map(dto => this.mapAutomaticImportStatus(dto)),
       catchError((e: HttpErrorResponse) => {
         if (e.status === 404 || e.status === 405 || e.status === 501) {
           return this.put<Record<string, string>>('/masters/settings', {
@@ -184,7 +190,8 @@ export class ApiService {
   }
 
   runAutomaticImportNow(file?: File | null, cfg?: AutomaticImportConfig): Observable<any> {
-    return this.post<any>('/automatic-import/run-now', cfg ?? {}).pipe(
+    // The backend reads the saved configuration; no browser-side file discovery is performed.
+    return this.post<any>('/automatic-import/run-now', {}).pipe(
       catchError((e: HttpErrorResponse) => {
         if ((e.status === 404 || e.status === 405 || e.status === 501) && file) {
           const fmt = cfg?.fileFormat || 'SAPSTOCK';
@@ -221,7 +228,8 @@ export class ApiService {
   }
 
   getAutomaticImportStatus(): Observable<AutomaticImportStatus> {
-    return this.get<AutomaticImportStatus>('/automatic-import/status').pipe(
+    return this.get<any>('/automatic-import/status').pipe(
+      map(dto => this.mapAutomaticImportStatus(dto)),
       catchError((e: HttpErrorResponse) => {
         if (e.status === 404 || e.status === 405 || e.status === 501) {
           return this.settings().pipe(map(s => this.parseAutoStatusFromSettings(s)));
@@ -231,8 +239,37 @@ export class ApiService {
     );
   }
 
+  // flexible daily scheduler
+  getSapImportScheduler(): Observable<SapImportScheduler> {
+    return this.get<SapImportScheduler>('/automatic-import/scheduler');
+  }
+
+  saveSapImportScheduler(enabled: boolean, schedules: SapImportSchedule[]): Observable<SapImportScheduler> {
+    return this.put<SapImportScheduler>('/automatic-import/scheduler', {
+      enabled,
+      schedules: schedules.map(s => ({ time: s.time, enabled: s.enabled }))
+    });
+  }
+
+  addSapImportSchedule(schedule: SapImportSchedule): Observable<SapImportScheduler> {
+    return this.post<SapImportScheduler>('/automatic-import/scheduler/schedules', {
+      time: schedule.time, enabled: schedule.enabled
+    });
+  }
+
+  updateSapImportSchedule(id: number, schedule: SapImportSchedule): Observable<SapImportScheduler> {
+    return this.put<SapImportScheduler>(`/automatic-import/scheduler/schedules/${id}`, {
+      time: schedule.time, enabled: schedule.enabled
+    });
+  }
+
+  deleteSapImportSchedule(id: number): Observable<SapImportScheduler> {
+    return this.delete<SapImportScheduler>(`/automatic-import/scheduler/schedules/${id}`);
+  }
+
   getAutomaticImportHistory(): Observable<AutomaticImportHistoryEntry[]> {
-    return this.get<AutomaticImportHistoryEntry[]>('/automatic-import/history').pipe(
+    return this.get<any[]>('/automatic-import/history').pipe(
+      map(list => (list ?? []).map(row => this.mapAutomaticImportHistory(row))),
       catchError((e: HttpErrorResponse) => {
         if (e.status === 404 || e.status === 405 || e.status === 501) {
           return this.get<any[]>('/masters/sync-log').pipe(
@@ -245,7 +282,8 @@ export class ApiService {
   }
 
   getAutomaticImportHistoryById(id: number | string): Observable<AutomaticImportHistoryEntry> {
-    return this.get<AutomaticImportHistoryEntry>(`/automatic-import/history/${encodeURIComponent(String(id))}`).pipe(
+    return this.get<any>(`/automatic-import/history/${encodeURIComponent(String(id))}`).pipe(
+      map(row => this.mapAutomaticImportHistory(row)),
       catchError((e: HttpErrorResponse) => {
         if (e.status === 404 || e.status === 405 || e.status === 501) {
           return this.getAutomaticImportHistory().pipe(
@@ -259,6 +297,123 @@ export class ApiService {
         return throwError(() => e);
       })
     );
+  }
+
+  /** Maps AutomaticImportConfigDto (backend snake/camel names) to the UI config model. */
+  private mapAutomaticImportConfig(dto: any): AutomaticImportConfig {
+    const folderPath = dto?.configuredFolderPath || 'C:\\Inventory_Sap';
+    const fileName = dto?.configuredFileName || this.autoFileNameFromPath(dto?.configuredFilePath) || '';
+    const rawMode = String(dto?.importMode || '').toUpperCase();
+    return {
+      folderPath,
+      fileName,
+      fileFormat: this.autoFormatFromFile(fileName),
+      fileLastModified: null,
+      fileSize: null,
+      frequencyHours: Number(dto?.importFrequencyHours) || 24,
+      enabled: Boolean(dto?.enabled),
+      importMode: rawMode.includes('REPLACE') ? 'replace' : 'upsert',
+      startTime: this.autoTimeFromIso(dto?.firstExecutionAt) || '06:00',
+      configuredFilePath: dto?.configuredFilePath || this.joinAutoPath(folderPath, fileName),
+      lastImportStatus: dto?.lastImportStatus || null,
+      lastImportMessage: dto?.lastImportMessage || null,
+      firstExecutionAt: dto?.firstExecutionAt || null,
+      lastExecutionAt: dto?.lastExecutionAt || null
+    };
+  }
+
+  /** Maps AutomaticImportStatusDto to the UI status model. Latest-run counts are applied by the page. */
+  private mapAutomaticImportStatus(dto: any): AutomaticImportStatus {
+    const enabled = Boolean(dto?.enabled);
+    const configured = Boolean(dto?.configuredFileName || dto?.configuredFilePath);
+    const raw = String(dto?.status || '').toUpperCase();
+    let status: AutomaticImportStatusCode;
+    if (!configured && !enabled && (!raw || raw === 'DISABLED' || raw === 'NOT_CONFIGURED')) {
+      status = 'Not Configured';
+    } else if (raw.includes('RUNNING')) {
+      status = 'Import Running';
+    } else if (raw.includes('SUCCESS') || raw === 'OK') {
+      status = 'Import Successful';
+    } else if (raw.includes('FAIL') || raw.includes('ERROR')) {
+      status = 'Import Failed';
+    } else if (raw.includes('WAITING')) {
+      status = 'Waiting for Next Import';
+    } else {
+      status = enabled ? 'Waiting for Next Import' : 'Disabled';
+    }
+    const freq = Number(dto?.importFrequencyHours) || 24;
+    return {
+      status,
+      enabled,
+      configured,
+      enabledLabel: enabled ? 'ENABLED' : 'DISABLED',
+      lastSuccessfulImport: dto?.lastSuccessfulImportAt || null,
+      lastAttemptAt: dto?.lastExecutionAt || null,
+      nextScheduledImport: dto?.nextExecutionAt || null,
+      frequencyLabel: freq === 24 ? 'Every 24 Hours' : `Every ${freq} Hours`,
+      lastError: dto?.lastError || (String(dto?.status || '').toUpperCase().includes('FAIL') ? dto?.lastImportMessage : null) || null,
+      lastImportStatus: this.friendlyAutoLastStatus(dto?.status),
+      statusCode: String(dto?.statusCode || dto?.lastImportStatus || dto?.status || '').toUpperCase(),
+      lastImportMessage: dto?.lastImportMessage || null,
+      latestFileName: dto?.latestFileName || dto?.configuredFileName || null,
+      latestFileSize: dto?.latestFileSize != null ? Number(dto.latestFileSize) : null,
+      latestFileModifiedAt: dto?.latestFileModifiedAt || null,
+      recordsRead: dto?.recordsRead != null ? Number(dto.recordsRead) : null,
+      recordsInserted: dto?.recordsInserted != null ? Number(dto.recordsInserted) : null,
+      recordsUpdated: dto?.recordsUpdated != null ? Number(dto.recordsUpdated) : null,
+      recordsSkipped: dto?.recordsSkipped != null ? Number(dto.recordsSkipped) : null
+    };
+  }
+
+  /** Converts the UI config to the backend AutomaticImportConfigRequest shape. */
+  private toAutomaticImportConfigRequest(cfg: AutomaticImportConfig): any {
+    const folderPath = (cfg.folderPath || 'C:\\Inventory_Sap').trim();
+    const fileName = (cfg.fileName || '').trim();
+    return {
+      organizationId: 1,
+      configuredFolderPath: folderPath,
+      configuredFileName: fileName,
+      configuredFilePath: cfg.configuredFilePath || this.joinAutoPath(folderPath, fileName),
+      importFrequencyHours: Number(cfg.frequencyHours) || 24,
+      // The backend only supports replacement-in-scope for scheduled execution.
+      importMode: 'REPLACE_IN_SCOPE',
+      enabled: Boolean(cfg.enabled),
+      skipUnchangedFile: true
+    };
+  }
+
+  private autoFileNameFromPath(path?: string | null): string {
+    if (!path) return '';
+    const parts = String(path).split(/[\\/]/);
+    return parts[parts.length - 1] || '';
+  }
+
+  private joinAutoPath(folder: string, fileName: string): string {
+    if (!fileName) return folder;
+    return folder.replace(/[\\/]+$/, '') + '\\' + fileName;
+  }
+
+  private autoFormatFromFile(fileName?: string | null): 'AUTO' | 'SAPSTOCK' | 'APP' {
+    return /\.(xlsx|xls)$/i.test(fileName || '') ? 'SAPSTOCK' : 'AUTO';
+  }
+
+  private autoTimeFromIso(iso?: string | null): string {
+    if (!iso) return '';
+    const d = new Date(iso);
+    if (isNaN(d.getTime())) return '';
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  }
+
+  private friendlyAutoLastStatus(raw?: string | null): string {
+    const v = String(raw || '').toUpperCase();
+    if (!v) return '—';
+    if (v.includes('SUCCESS') || v === 'OK') return 'SUCCESS';
+    if (v.includes('FAIL') || v.includes('ERROR')) return 'FAILED';
+    if (v.includes('RUNNING')) return 'RUNNING';
+    if (v.includes('SKIP')) return 'SKIPPED';
+    if (v.includes('WAITING')) return 'WAITING FOR NEXT IMPORT';
+    if (v.includes('DISABLED')) return 'DISABLED';
+    return v;
   }
 
   private parseAutoConfigFromSettings(s: Record<string, string>): AutomaticImportConfig {
@@ -299,7 +454,9 @@ export class ApiService {
         ? (s['autoImport.nextScheduledImport'] || this.computeNextScheduleIso(s['autoImport.startTime'] || '06:00', freqHrs))
         : null,
       frequencyLabel: freqHrs === 24 ? 'Every 24 Hours' : `Every ${freqHrs} Hours`,
-      lastError: s['autoImport.lastError'] || null
+      lastError: s['autoImport.lastError'] || null,
+      enabledLabel: enabled ? 'ENABLED' : 'DISABLED',
+      lastImportStatus: this.friendlyAutoLastStatus(rawStatus)
     };
   }
 
@@ -312,6 +469,39 @@ export class ApiService {
       next.setTime(next.getTime() + frequencyHours * 3600_000);
     }
     return next.toISOString();
+  }
+
+  /** Maps ImportHistoryDto to the history model used by the SAP Integration screen. */
+  private mapAutomaticImportHistory(row: any): AutomaticImportHistoryEntry {
+    const code = String(row?.status || '').toUpperCase();
+    const uiStatus = code === 'SUCCESS' ? 'Import Successful'
+      : code === 'FAILED' ? 'Import Failed'
+      : code === 'RUNNING' ? 'Import Running'
+      : code === 'SKIPPED' ? 'SKIPPED'
+      : row?.status || '—';
+    return {
+      id: row?.id,
+      importedAt: row?.importedAt || row?.importCompletedAt || row?.importStartedAt || '',
+      fileName: row?.fileName || '—',
+      importType: row?.importType || 'MANUAL',
+      totalRecords: Number(row?.totalRecords ?? 0),
+      addedRecords: Number(row?.addedRecords ?? row?.recordsInserted ?? 0),
+      updatedRecords: Number(row?.updatedRecords ?? row?.recordsUpdated ?? 0),
+      failedRecords: Number(row?.failedRecords ?? row?.recordsSkipped ?? 0),
+      status: uiStatus,
+      errorDetails: row?.errorDetails || row?.errorMessage || null,
+      errorMessage: row?.errorMessage || null,
+      fileSize: row?.fileSize != null ? Number(row.fileSize) : null,
+      fileModifiedAt: row?.fileModifiedAt || null,
+      recordsRead: row?.recordsRead != null ? Number(row.recordsRead) : null,
+      recordsInserted: row?.recordsInserted != null ? Number(row.recordsInserted) : null,
+      recordsUpdated: row?.recordsUpdated != null ? Number(row.recordsUpdated) : null,
+      recordsSkipped: row?.recordsSkipped != null ? Number(row.recordsSkipped) : null,
+      fileHash: row?.fileHash || row?.fileSha256 || null,
+      previousFileHash: row?.previousFileHash || row?.previousFileSha256 || null,
+      newFileHash: row?.newFileHash || row?.newFileSha256 || null,
+      fileReplaced: Boolean(row?.fileReplaced)
+    };
   }
 
   private mapSyncLogToHistory(l: any): AutomaticImportHistoryEntry {

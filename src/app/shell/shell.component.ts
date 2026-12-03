@@ -61,11 +61,12 @@ export class ShellComponent {
     { label: 'Configuration', icon: 'gear', sec: 'Setup', key: 'cfg', items: [
       { label: 'Masters', link: '/masters', perm: 'masters.edit' },
       { label: 'Import / Export', link: '/import', perm: ['import.data', 'export.data'] },
-      { label: 'SAP Integration', link: '/import', queryParams: { section: 'sap' }, perm: ['import.data', 'masters.edit'] },
+      { label: 'SAP Integration', link: '/sap', perm: ['sap.config', 'masters.edit'] },
       { label: 'Data Entry & Quality', link: '/data', perm: ['data.edit', 'data.approve'] },
       { label: 'Email Notifications', link: '/masters', queryParams: { tab: 'contacts' }, perm: 'masters.edit' },
       { label: 'Clear Data', link: '/data', queryParams: { section: 'clear' }, perm: ['data.edit', 'data.approve'] },
-      { label: 'Users & Access', link: '/users', perm: ['users.manage', 'audit.view'] }] }
+      { label: 'Users & Access', link: '/users', perm: ['users.manage', 'audit.view'] },
+      { label: 'Audit History', link: '/audit', perm: 'audit.view' }] }
   ];
 
   constructor() {

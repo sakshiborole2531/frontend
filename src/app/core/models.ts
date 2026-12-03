@@ -91,6 +91,7 @@ export interface DashboardResponse {
   totals: DashboardKpiTotals;
   children: any[];
   byCategory: any[];
+  categoryPosition?: { rows: any[]; total: any };
   expiryBands: any[];
   consumablesByDept: any[];
   alerts: any[];
@@ -180,6 +181,12 @@ export interface AutomaticImportConfig {
   enabled: boolean;
   importMode: 'replace' | 'upsert' | 'add';
   startTime: string;
+  /** Backend-owned fields, mapped from AutomaticImportConfigDto. */
+  configuredFilePath?: string;
+  lastImportStatus?: string | null;
+  lastImportMessage?: string | null;
+  firstExecutionAt?: string | null;
+  lastExecutionAt?: string | null;
 }
 
 export interface AutomaticImportStatus {
@@ -191,6 +198,21 @@ export interface AutomaticImportStatus {
   nextScheduledImport?: string | null;
   frequencyLabel: string;
   lastError?: string | null;
+  /** Backend-owned enablement and latest-run details, mapped from AutomaticImportStatusDto/history. */
+  enabledLabel?: 'ENABLED' | 'DISABLED';
+  lastImportStatus?: string;
+  statusCode?: string;
+  lastImportMessage?: string | null;
+  configuredFolderPath?: string;
+  configuredFileName?: string;
+  /** Backend-detected latest file metadata from AutomaticImportStatusDto. */
+  latestFileName?: string | null;
+  latestFileSize?: number | null;
+  latestFileModifiedAt?: string | null;
+  recordsRead?: number | null;
+  recordsInserted?: number | null;
+  recordsUpdated?: number | null;
+  recordsSkipped?: number | null;
 }
 
 /** Data Entry & Quality — exception and approval payloads served by the existing inventory/data-quality APIs. */
@@ -222,6 +244,26 @@ export interface DataQualityResponse {
   summary: DataQualitySummary; issues: DataIssue[]; approvals: ExceptionApproval[];
 }
 
+/** Flexible daily scheduler records for automatic SAP inventory import. */
+export interface SapImportSchedule {
+  id?: number;
+  time: string;
+  enabled: boolean;
+  nextRun?: string | null;
+}
+
+export interface SapImportScheduler {
+  id?: number;
+  enabled: boolean;
+  /** Directory the scheduler reads the SAP stock file from (backend importDirectory/folderPath). */
+  folderPath: string;
+  importDirectory?: string;
+  /** IANA timezone used by the dynamic scheduler (e.g. Asia/Kolkata). */
+  timezone?: string;
+  schedules: SapImportSchedule[];
+  nextRun: string | null;
+}
+
 export interface AutomaticImportHistoryEntry {
   id: number | string;
   importedAt: string;
@@ -231,7 +273,19 @@ export interface AutomaticImportHistoryEntry {
   addedRecords: number;
   updatedRecords: number;
   failedRecords: number;
-  status: 'Import Successful' | 'Import Failed' | 'Import Running' | 'OK' | 'Failed';
+  status: string;
   errorDetails?: string | null;
+  errorMessage?: string | null;
+  fileSize?: number | null;
+  fileModifiedAt?: string | null;
+  recordsRead?: number | null;
+  recordsInserted?: number | null;
+  recordsUpdated?: number | null;
+  recordsSkipped?: number | null;
+  /** File hashes and physical-replacement result for the SAP Integration sync log. */
+  fileHash?: string | null;
+  previousFileHash?: string | null;
+  newFileHash?: string | null;
+  fileReplaced?: boolean;
   source?: string;
 }

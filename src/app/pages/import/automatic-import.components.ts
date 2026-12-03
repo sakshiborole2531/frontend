@@ -53,6 +53,7 @@ export class AutomaticImportStatusComponent {
     switch (this.status) {
       case 'Import Successful':
       case 'OK':
+      case 'ENABLED':
         return 'var(--green-bg)';
       case 'Import Running':
       case 'Waiting for Next Import':
@@ -69,6 +70,7 @@ export class AutomaticImportStatusComponent {
     switch (this.status) {
       case 'Import Successful':
       case 'OK':
+      case 'ENABLED':
         return 'var(--green)';
       case 'Import Running':
       case 'Waiting for Next Import':
@@ -85,6 +87,7 @@ export class AutomaticImportStatusComponent {
     switch (this.status) {
       case 'Import Successful':
       case 'OK':
+      case 'ENABLED':
         return 'var(--green)';
       case 'Import Running':
       case 'Waiting for Next Import':
@@ -101,6 +104,7 @@ export class AutomaticImportStatusComponent {
     switch (this.status) {
       case 'Import Successful':
       case 'OK':
+      case 'ENABLED':
         return '1px solid rgba(30,138,87,.28)';
       case 'Import Running':
       case 'Waiting for Next Import':
@@ -300,7 +304,7 @@ export class AutomaticImportConfigurationComponent {
             Automatically synchronize inventory with the latest SAP stock Excel file every 24 hours.
           </p>
         </div>
-        <app-automatic-import-status [status]="status.status"/>
+        <app-automatic-import-status [status]="enabledLabel || status.status"/>
       </div>
 
       @if (loading || running) {
@@ -308,7 +312,7 @@ export class AutomaticImportConfigurationComponent {
           <mat-progress-bar mode="indeterminate"/>
           @if (running) {
             <div class="hint" style="margin-top:4px;color:var(--orange);font-weight:700">
-              Importing SAP inventory file ({{ config.fileName || 'configured file' }})… Please wait for backend confirmation.
+              Importing SAP inventory file ({{ config.fileName || 'configured file' }})… Please wait for the backend result.
             </div>
           }
         </div>
@@ -325,32 +329,52 @@ export class AutomaticImportConfigurationComponent {
 
       <div class="kv" style="grid-template-columns:repeat(4,minmax(0,1fr));gap:10px 14px;margin-top:10px;margin-bottom:6px;padding:10px 12px;background:var(--surface2);border-radius:10px;border:1px solid var(--border)">
         <div>
-          <span>Configured folder path</span>
+          <span>Status</span>
+          <b>Status: {{ enabledLabel || status.status || 'DISABLED' }}</b>
+        </div>
+        <div>
+          <span>Configured folder</span>
           <b [title]="config.folderPath || 'C:\\Inventory_Sap'">{{ config.folderPath || 'C:\\Inventory_Sap' }}</b>
         </div>
         <div>
-          <span>Selected Excel file name</span>
-          <b [title]="config.fileName || 'Not selected'">{{ config.fileName || 'Not selected' }}</b>
+          <span>Latest file</span>
+          <b [title]="config.fileName || 'Not detected'">{{ config.fileName || 'Not detected' }}</b>
         </div>
         <div>
           <span>File format</span>
           <b>{{ formatFileFormatLabel(config.fileFormat, config.fileName) }}</b>
         </div>
         <div>
-          <span>Last modified date</span>
-          <b>{{ config.fileLastModified ? fmtDT(config.fileLastModified) : '—' }}</b>
-        </div>
-        <div>
           <span>File size</span>
           <b>{{ formatBytes(config.fileSize) }}</b>
         </div>
         <div>
-          <span>Automatic Import status</span>
-          <b>{{ status.status || 'Not Configured' }}</b>
+          <span>Last modified</span>
+          <b>{{ config.fileLastModified ? fmtDT(config.fileLastModified) : '—' }}</b>
         </div>
         <div>
           <span>Last successful import</span>
           <b>{{ status.lastSuccessfulImport ? fmtDT(status.lastSuccessfulImport) : 'Never' }}</b>
+        </div>
+        <div>
+          <span>Last import status</span>
+          <b>{{ status.lastImportStatus || status.status || '—' }}</b>
+        </div>
+        <div>
+          <span>Records read</span>
+          <b>{{ numberOrDash(status.recordsRead) }}</b>
+        </div>
+        <div>
+          <span>Records added</span>
+          <b>{{ numberOrDash(status.recordsInserted) }}</b>
+        </div>
+        <div>
+          <span>Records updated</span>
+          <b>{{ numberOrDash(status.recordsUpdated) }}</b>
+        </div>
+        <div>
+          <span>Records skipped</span>
+          <b>{{ numberOrDash(status.recordsSkipped) }}</b>
         </div>
         <div>
           <span>Next scheduled import</span>
@@ -361,16 +385,12 @@ export class AutomaticImportConfigurationComponent {
           <b>{{ status.frequencyLabel || 'Every 24 Hours' }}</b>
         </div>
         <div>
-          <span>Import mode</span>
-          <b>{{ config.importMode === 'replace' ? 'Replace all inventory (in scope)' : config.importMode === 'add' ? 'Add only' : 'Update existing & add new' }}</b>
-        </div>
-        <div>
           <span>Scheduled start time</span>
           <b>{{ config.startTime || '06:00' }} (Daily)</b>
         </div>
         <div>
-          <span>Selected local file ready</span>
-          <b>{{ selectedFileName ? selectedFileName : (config.fileName ? 'Configured (' + config.fileName + ')' : 'None') }}</b>
+          <span>Import mode</span>
+          <b>{{ config.importMode === 'replace' ? 'Replace all inventory (in scope)' : config.importMode === 'add' ? 'Add only' : 'Update existing & add new' }}</b>
         </div>
       </div>
 
@@ -404,7 +424,7 @@ export class AutomaticImportConfigurationComponent {
           class="btn small"
           (click)="runNowClick.emit()"
           [disabled]="loading || saving || running || !config.fileName">
-          <ic n="refresh" [size]="14"/> {{ running ? 'Running Import…' : 'Run Import Now' }}
+          <ic n="refresh" [size]="14"/> {{ running ? 'Importing…' : 'Run Import Now' }}
         </button>
       </div>
 
@@ -428,6 +448,7 @@ export class AutomaticImportCardComponent {
   @Input() loading = false;
   @Input() saving = false;
   @Input() running = false;
+  @Input() enabledLabel: 'ENABLED' | 'DISABLED' | '' = '';
   @Input() selectedFileName = '';
   @Input() validationError = '';
   @Input() errorMessage = '';
@@ -444,6 +465,7 @@ export class AutomaticImportCardComponent {
   fmtDT = fmtDT;
   formatBytes = formatBytes;
   formatFileFormatLabel = formatFileFormatLabel;
+  numberOrDash(v?: number | null) { return v == null ? '—' : Number(v).toLocaleString('en-IN'); }
 }
 
 /**

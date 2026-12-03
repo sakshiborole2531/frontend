@@ -1,0 +1,189 @@
+<div class="pagehead">
+  <button type="button" class="backbtn" (click)="goBack()" title="Back">&minus;</button>
+  <div>
+    <div class="eb">Configuration</div>
+    <h2>SAP Integration</h2>
+    <div class="q">Connect the approved SAP source, map fields and schedule refresh</div>
+  </div>
+</div>
+
+@if (error()) { <div class="autherr" style="margin-bottom:12px"><b>Request failed.</b> {{ error() }}</div> }
+
+<div class="cards">
+  <div class="card">
+    <div class="label">Integration</div>
+    <div class="value" style="font-size:17px">{{ enabled() ? 'Enabled' : 'Not enabled' }}</div>
+    <div class="sub">Automatic inventory import</div>
+  </div>
+  <div class="card">
+    <div class="label">Last refresh</div>
+    <div class="value" style="font-size:17px">{{ lastImport() }}</div>
+    <div class="sub">{{ importStatus() }}</div>
+  </div>
+  <div class="card">
+    <div class="label">Schedule</div>
+    <div class="value" style="font-size:17px">{{ nextImport() }}</div>
+    <div class="sub">{{ schedules().length }} daily time{{ schedules().length === 1 ? '' : 's' }}</div>
+  </div>
+  <div class="card">
+    <div class="label">Records</div>
+    <div class="value" style="font-size:17px">{{ lastRecords() ?? '—' }}</div>
+    <div class="sub">{{ latestFile() }}</div>
+  </div>
+</div>
+
+<div class="seg-tabs" style="margin-bottom:14px">
+  <a class="btn secondary small" routerLink="/import" [queryParams]="{ section: 'import' }">1 · Connect</a>
+  <a class="btn secondary small" routerLink="/import" [queryParams]="{ section: 'import' }">2 · Map fields</a>
+  <a class="btn secondary small" routerLink="/import" [queryParams]="{ section: 'import' }">3 · Choose plants</a>
+  <button type="button" class="btn small on">4 · Schedule &amp; sync mode</button>
+</div>
+
+<div class="panel">
+  <h2>4 · Schedule &amp; sync mode</h2>
+  <div class="desc">Configure any number of daily execution times for the automatic SAP inventory import. The newest received file replaces the previous physical file as <b>Material_Inventory.xlsx</b> before import, and unchanged versions are skipped. Manual import uses the same replacement logic.</div>
+
+  @if (loading()) {
+    <div class="hint" style="margin:10px 0">Loading scheduler configuration…</div>
+  } @else {
+    <div class="xcard" style="margin-top:10px;border:1.5px solid var(--orange-soft);border-radius:12px;padding:14px 16px">
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+        <div>
+          <h3 style="margin:0;font-size:14.5px;color:var(--navy)">Automatic Daily Import</h3>
+          <div class="hint">Scheduler status: <b>{{ enabled() ? 'Enabled' : 'Disabled' }}</b></div>
+        </div>
+        <label class="switch" style="display:inline-flex;align-items:center;gap:8px">
+          <input type="checkbox" [ngModel]="enabled()" (ngModelChange)="toggleScheduler()" [disabled]="saving() || running() || draftSaving()">
+          <span class="tr"></span>
+          <span style="font-size:12px">Automatic Import</span>
+        </label>
+      </div>
+
+      <div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr));margin-top:12px;padding:10px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:10px">
+        <div><span>Import folder</span><b [title]="folder()">{{ folder() }}</b></div>
+        <div><span>Latest file</span><b [title]="latestFile()">{{ latestFile() }}</b></div>
+        <div><span>File size</span><b>{{ latestFileSize() }}</b></div>
+        <div><span>File modified</span><b>{{ latestFileModified() }}</b></div>
+        <div><span>Last import</span><b>{{ lastImport() }}</b></div>
+        <div><span>Records</span><b>{{ lastRecords() ?? '—' }}</b></div>
+        <div><span>Status</span>
+          <span class="tag {{ importStatus() === 'FAILED' ? 'bad' : importStatus() === 'SKIPPED' || importStatus() === 'RUNNING' ? 'warn' : 'ok' }}">{{ importStatus() }}</span>
+          @if (detectionStatus()) { <span class="tag warn">{{ detectionStatus() }}</span> }
+        </div>
+        <div><span>File replaced</span><span class="tag {{ lastFileReplaced() ? 'ok' : '' }}">{{ lastFileReplaced() ? 'YES' : 'NO' }}</span></div>
+        <div><span>Previous hash</span><b class="wrap" [title]="lastPreviousHash() || ''">{{ shortHash(lastPreviousHash()) }}</b></div>
+        <div><span>New hash</span><b class="wrap" [title]="lastNewHash() || ''">{{ shortHash(lastNewHash()) }}</b></div>
+        <div><span>Message</span><b class="wrap">{{ importMessage() }}</b></div>
+        <div><span>Next import</span><b>{{ nextImport() }}</b></div>
+      </div>
+
+      @if (replacementFlow()) {
+        <div class="note" style="margin-top:10px;border-color:var(--orange);background:var(--orange-bg);color:var(--orange)">
+          <b>Replacement status:</b> {{ replacementFlow() }}
+        </div>
+      }
+
+      <div style="margin-top:14px">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+          <div class="eyebrow" style="color:var(--mute);font-size:10.5px;font-weight:800;letter-spacing:.1em">DAILY SCHEDULE</div>
+          <button type="button" class="btn secondary small" (click)="openAdd()" [disabled]="saving() || running() || draftOpen()">
+            Add Schedule
+          </button>
+        </div>
+
+        @if (draftOpen() && draft(); as d) {
+          <div class="fgroup" style="margin-top:10px;padding:10px 12px;border:1px solid var(--orange-soft);border-radius:10px;background:var(--surface)">
+            <div style="display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap">
+              <div class="fgroup" style="min-width:170px">
+                <label>Schedule time</label>
+                <input type="time" [(ngModel)]="d.time" [disabled]="draftSaving()" style="padding:7px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface);color:var(--text);font-family:inherit;font-size:12.5px">
+              </div>
+              <label class="switch" style="display:inline-flex;align-items:center;gap:8px;padding-bottom:6px">
+                <input type="checkbox" [(ngModel)]="d.enabled" [disabled]="draftSaving()">
+                <span class="tr"></span>
+                <span style="font-size:12px">Enabled</span>
+              </label>
+              <button type="button" class="btn small" (click)="saveDraft()" [disabled]="draftSaving()">{{ draftSaving() ? 'Saving…' : 'Save' }}</button>
+              <button type="button" class="btn secondary small" (click)="cancelDraft()" [disabled]="draftSaving()">Cancel</button>
+            </div>
+            @if (draftError()) { <div class="err" style="margin-top:8px">{{ draftError() }}</div> }
+          </div>
+        }
+
+        <div class="tablewrap" style="margin-top:10px">
+          <table class="plain">
+            <thead><tr><th>Time</th><th>Status</th><th>Next run</th><th>Actions</th></tr></thead>
+            <tbody>
+              @for (row of schedules(); track $index) {
+                <tr>
+                  <td><b>{{ displayTime(row.time) }}</b></td>
+                  <td><span class="tag {{ row.enabled ? 'ok' : '' }}">{{ row.enabled ? 'Enabled' : 'Disabled' }}</span></td>
+                  <td>{{ row.enabled && enabled() && row.nextRun ? fmtDT(row.nextRun) : '—' }}</td>
+                  <td style="white-space:nowrap">
+                    <button type="button" class="btn secondary small" (click)="openEdit(row)" [disabled]="saving() || running() || draftOpen()">Edit</button>
+                    <button type="button" class="btn secondary small" (click)="deleteSchedule(row)" [disabled]="saving() || running() || draftOpen()">Delete</button>
+                  </td>
+                </tr>
+              } @empty {
+                <tr><td colspan="4" class="empty">No schedules configured</td></tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="row" style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+        <button type="button" class="btn small" (click)="saveConfiguration()" [disabled]="saving() || running() || draftOpen()">
+          {{ saving() && enabled() ? 'Saving…' : 'Save Configuration' }}
+        </button>
+        <button type="button" class="btn secondary small" (click)="runNow()" [disabled]="running() || saving() || draftOpen()">
+          {{ running() ? 'Importing…' : 'Run Import Now' }}
+        </button>
+      </div>
+    </div>
+  }
+</div>
+
+<div class="gap"></div>
+
+<div class="panel">
+  <h2>Sync log</h2>
+  <div class="desc">Recent automatic and manual imports</div>
+  <div class="tablewrap">
+    <table>
+      <thead>
+        <tr>
+          <th>When</th><th>Trigger</th><th>File name</th><th>Prev hash</th><th>New hash</th><th>Replaced</th>
+          <th class="num">Records</th><th class="num">Added</th><th class="num">Updated</th><th class="num">Skipped</th><th>Status</th><th>Message</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (h of history(); track h.id) {
+          <tr>
+            <td>{{ h.importedAt ? fmtDT(h.importedAt) : '—' }}</td>
+            <td><span class="tag {{ h.importType === 'AUTOMATIC' ? 'mat' : 'ok' }}">{{ h.importType || 'MANUAL' }}</span></td>
+            <td>{{ h.fileName }}</td>
+            <td class="wrap" [title]="h.previousFileHash || ''">{{ shortHash(h.previousFileHash) }}</td>
+            <td class="wrap" [title]="h.newFileHash || h.fileHash || ''">{{ shortHash(h.newFileHash || h.fileHash) }}</td>
+            <td><span class="tag {{ h.fileReplaced ? 'ok' : '' }}">{{ h.fileReplaced ? 'YES' : 'NO' }}</span></td>
+            <td class="num">{{ h.recordsRead ?? h.totalRecords }}</td>
+            <td class="num">{{ h.recordsInserted ?? h.addedRecords }}</td>
+            <td class="num">{{ h.recordsUpdated ?? h.updatedRecords }}</td>
+            <td class="num">{{ h.recordsSkipped ?? h.failedRecords }}</td>
+            <td><span class="tag {{ historyStatus(h) === 'FAILED' ? 'bad' : historyStatus(h) === 'SKIPPED' ? 'warn' : 'ok' }}">{{ historyStatus(h) }}</span></td>
+            <td class="wrap">{{ historyMessage(h) }}</td>
+          </tr>
+        } @empty {
+          <tr><td colspan="12" class="empty">No imports yet</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<div class="gap"></div>
+
+<div class="panel">
+  <h2>Go-live checklist</h2>
+  <div class="desc">1. Confirm the SAP folder is reachable from the server. 2. Add the daily times. 3. Run one manual import and review the Sync log. 4. Enable the scheduler.</div>
+</div>

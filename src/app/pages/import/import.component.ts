@@ -33,7 +33,7 @@ const DEFAULT_AUTO_CONFIG: AutomaticImportConfig = {
   fileSize: null,
   frequencyHours: 24,
   enabled: false,
-  importMode: 'replace',
+  importMode: 'upsert',
   startTime: '06:00'
 };
 
@@ -91,6 +91,7 @@ export class ImportComponent {
   autoValidationError = signal('');
   autoErrorMessage = signal('');
   autoSelectedFile = signal<File | null>(null);
+  private autoStateLoaded = false;
 
   /** Backend result only — the committed result wins once the import has been saved. */
   readonly activeResult = computed(() => this.committedResult() ?? this.res());
@@ -164,34 +165,40 @@ export class ImportComponent {
       next: res => { if (res?.sap?.length) this.sapColumns.set(res.sap); },
       error: () => {}
     });
-    this.loadAutomaticImportState();
+    this.loadAutomaticImportStateOnce();
   }
 
-  loadAutomaticImportState() {
+  /** Exactly one initial status/config/history load per component instance. */
+  private loadAutomaticImportStateOnce() {
+    if (this.autoStateLoaded) return;
+    this.autoStateLoaded = true;
     this.autoLoading.set(true);
     this.api.getAutomaticImportConfig().subscribe({
       next: cfg => {
         const merged = { ...DEFAULT_AUTO_CONFIG, ...cfg, folderPath: cfg.folderPath || 'C:\\Inventory_Sap' };
         this.autoConfig.set(merged);
-        if (!this.autoConfigOpen()) {
-          this.autoDraft.set({ ...merged });
-        }
+        if (!this.autoConfigOpen()) this.autoDraft.set({ ...merged });
+        // One status call for this page load.
         this.refreshAutomaticImportStatus();
+        // Latest file metadata and last-run counts come from the backend history.
+        this.loadAutomaticImportHistory();
       },
       error: e => {
         this.autoLoading.set(false);
         this.autoErrorMessage.set(errMsg(e));
+        this.loadAutomaticImportHistory();
       }
     });
-    this.loadAutomaticImportHistory();
   }
 
+  /** Called only after a backend mutation that can change status (save/enable/disable/run). */
   refreshAutomaticImportStatus() {
     this.api.getAutomaticImportStatus().subscribe({
       next: st => {
-        this.autoStatus.set(st);
+        const latest = this.autoHistory()[0];
+        this.autoStatus.set(latest ? this.mergeLatestImport(st, latest) : st);
         this.autoLoading.set(false);
-        if (st.lastError && st.status === 'Import Failed') {
+        if (st.lastError && (st.status === 'Import Failed' || st.status === 'Import Running')) {
           this.autoErrorMessage.set(st.lastError);
         }
       },
@@ -206,14 +213,53 @@ export class ImportComponent {
     this.autoHistoryLoading.set(true);
     this.api.getAutomaticImportHistory().subscribe({
       next: list => {
-        this.autoHistory.set(list ?? []);
+        const rows = list ?? [];
+        this.autoHistory.set(rows);
         this.autoHistoryLoading.set(false);
+        const latest = rows[0];
+        if (latest) this.applyLatestImportRecord(latest);
       },
       error: e => {
         this.autoHistoryLoading.set(false);
         this.toast.show(errMsg(e));
       }
     });
+  }
+
+  /** Uses backend history/run data only — never local file discovery. */
+  private applyLatestImportRecord(record: any) {
+    if (!record) return;
+    const cfg = this.autoConfig();
+    this.autoConfig.set({
+      ...cfg,
+      fileName: cfg.fileName || record.fileName || '',
+      fileLastModified: record.fileModifiedAt || cfg.fileLastModified || null,
+      fileSize: record.fileSize != null ? Number(record.fileSize) : cfg.fileSize
+    });
+    this.autoStatus.update(s => this.mergeLatestImport(s, record));
+  }
+
+  private mergeLatestImport(status: AutomaticImportStatus, record: any): AutomaticImportStatus {
+    return {
+      ...status,
+      lastImportStatus: this.friendlyLastStatus(record?.status),
+      recordsRead: record?.totalRecords ?? status.recordsRead ?? null,
+      recordsInserted: record?.addedRecords ?? status.recordsInserted ?? null,
+      recordsUpdated: record?.updatedRecords ?? status.recordsUpdated ?? null,
+      recordsSkipped: record?.failedRecords ?? status.recordsSkipped ?? null,
+      lastError: record?.errorMessage || record?.errorDetails || status.lastError || null
+    };
+  }
+
+  private friendlyLastStatus(raw?: string | null): string {
+    const v = String(raw || '').toUpperCase();
+    if (!v) return '—';
+    if (v.includes('SUCCESS') || v === 'OK') return 'SUCCESS';
+    if (v.includes('FAIL') || v.includes('ERROR')) return 'FAILED';
+    if (v.includes('RUNNING')) return 'RUNNING';
+    if (v.includes('WAITING')) return 'WAITING FOR NEXT IMPORT';
+    if (v.includes('DISABLED')) return 'DISABLED';
+    return v;
   }
 
   openAutoConfig(autoFileInput: HTMLInputElement) {
@@ -289,9 +335,11 @@ export class ImportComponent {
       this.api.saveAutomaticImportConfig(payload).subscribe({
         next: saved => {
           this.autoSaving.set(false);
-          this.autoConfig.set(saved);
-          this.autoDraft.set({ ...saved });
+          const savedMerged = { ...saved, startTime: d.startTime || saved.startTime };
+          this.autoConfig.set(savedMerged);
+          this.autoDraft.set({ ...savedMerged });
           this.autoConfigOpen.set(false);
+          // Config save can change enablement, so refresh status exactly once.
           this.refreshAutomaticImportStatus();
           this.scope.load();
           this.toast.show('Automatic Daily Import configuration saved');
@@ -351,10 +399,11 @@ export class ImportComponent {
       this.api.enableAutomaticImport({ ...cfg, enabled: true }).subscribe({
         next: st => {
           this.autoSaving.set(false);
-          this.autoConfig.set({ ...cfg, enabled: true });
-          this.autoDraft.set({ ...cfg, enabled: true });
-          this.autoStatus.set(st);
-          this.refreshAutomaticImportStatus();
+          const enabledCfg = { ...cfg, enabled: true };
+          this.autoConfig.set(enabledCfg);
+          this.autoDraft.set(enabledCfg);
+          // The enable response is the backend truth; no second status request.
+          this.autoStatus.set(this.mergeLatestImport(st, this.autoHistory()[0]));
           this.scope.load();
           this.toast.show('Automatic Daily Import enabled');
         },
@@ -380,8 +429,8 @@ export class ImportComponent {
         const cfg = { ...this.autoConfig(), enabled: false };
         this.autoConfig.set(cfg);
         this.autoDraft.set({ ...cfg });
-        this.autoStatus.set(st);
-        this.refreshAutomaticImportStatus();
+        // The disable response is the backend truth; no second status request.
+        this.autoStatus.set(this.mergeLatestImport(st, this.autoHistory()[0]));
         this.scope.load();
         this.toast.show('Automatic Daily Import disabled');
       },
@@ -402,49 +451,53 @@ export class ImportComponent {
       return;
     }
 
-    const executeRun = () => {
-      this.autoRunning.set(true);
-      this.autoErrorMessage.set('');
-      this.autoStatus.update(s => ({ ...s, status: 'Import Running' }));
+    // Lock immediately so a double-click (or a second dialog) cannot start two imports.
+    this.autoRunning.set(true);
+    this.autoErrorMessage.set('');
+    this.autoStatus.update(s => ({ ...s, status: 'Import Running' }));
 
+    const executeRun = () => {
       this.api.runAutomaticImportNow(this.autoSelectedFile(), cfg).subscribe({
         next: r => {
           this.autoRunning.set(false);
+          this.applyLatestImportRecord(r);
+          if (r?.rowsRead != null && Array.isArray(r?.rows)) {
+            this.committedResult.set(r as ImportResult);
+            this.importError.set('');
+          }
+          // One status refresh, one history refresh after completion.
           this.refreshAutomaticImportStatus();
           this.loadAutomaticImportHistory();
           this.api.get<any[]>('/masters/sync-log').subscribe(s => this.sync.set(s));
           this.scope.load();
           this.scope.refresh();
-          const added = r?.added ?? r?.addedRecords ?? 0;
-          const updated = r?.updated ?? r?.updatedRecords ?? 0;
-          if (r?.rowsRead != null && Array.isArray(r?.rows)) {
-            this.committedResult.set(r as ImportResult);
-            this.importError.set('');
-          }
-          const processed = r?.rowsRead != null ? `${r.rowsRead} rows processed · ` : '';
-          this.toast.show(`Automatic import complete — ${processed}${added} added, ${updated} updated`);
+          const read = r?.totalRecords ?? r?.rowsRead ?? 0;
+          const added = r?.addedRecords ?? r?.added ?? 0;
+          const updated = r?.updatedRecords ?? r?.updated ?? 0;
+          const skipped = r?.failedRecords ?? r?.skipped ?? 0;
+          this.toast.show(`Automatic import complete — ${read} records read · ${added} added, ${updated} updated, ${skipped} skipped`);
         },
         error: e => {
           this.autoRunning.set(false);
-          // If backend endpoint is 404/405 and no local file handle is cached yet, prompt user to pick the configured file
-          if ((e?.status === 404 || e?.status === 405 || e?.status === 501) && !this.autoSelectedFile()) {
-            this.refreshAutomaticImportStatus();
-            this.autoErrorMessage.set(
-              `Please select "${cfg.fileName}" via Configure Automatic Import so the browser can upload it to the server.`
-            );
-            this.toast.show(`Select "${cfg.fileName}" to run immediate import`);
-            autoFileInput.click();
-            return;
-          }
           const msg = errMsg(e);
           this.autoErrorMessage.set(msg);
           this.autoStatus.update(s => ({ ...s, status: 'Import Failed', lastError: msg }));
+          if ((e?.status === 404 || e?.status === 405 || e?.status === 501) && !this.autoSelectedFile()) {
+            this.autoErrorMessage.set(
+              `Please select "${cfg.fileName}" via Configure Automatic Import so the browser can upload it to the server.`
+            );
+            autoFileInput.click();
+          } else {
+            this.toast.show(msg);
+          }
+          // One status refresh, one history refresh, even on failure.
           this.refreshAutomaticImportStatus();
           this.loadAutomaticImportHistory();
-          this.toast.show(msg);
         }
       });
     };
+
+    const cancelRun = () => this.autoRunning.set(false);
 
     if (cfg.importMode === 'replace') {
       this.dlg.open(AutomaticImportConfirmationDialog, {
@@ -460,7 +513,7 @@ export class ImportComponent {
           confirmLabel: 'Run Import Now'
         }
       }).afterClosed().subscribe(confirmed => {
-        if (confirmed) executeRun();
+        if (confirmed) executeRun(); else cancelRun();
       });
     } else {
       executeRun();
