@@ -1,0 +1,385 @@
+<div class="pagehead">
+  <div>
+    <div class="eb">Configuration</div>
+    <h2>Email Notifications</h2>
+    <div class="q">Action-driven email rules, delivery settings and email history</div>
+  </div>
+  <span class="spacer"></span>
+  <button type="button" class="btn small" (click)="openCreate()" [disabled]="loading()">
+    + Add email rule
+  </button>
+</div>
+
+@if (loading()) { <div class="hint" style="margin-bottom:12px">Loading email notification configuration…</div> }
+@if (error()) { <div class="autherr" style="margin-bottom:12px"><b>Request failed.</b> {{ error() }}</div> }
+
+<div class="cards">
+  <div class="card">
+    <div class="label">Email notifications</div>
+    <div class="value" style="font-size:17px">{{ settings().enabled ? 'Enabled' : 'Disabled' }}</div>
+    <div class="sub">{{ settings().enabled ? 'Backend will deliver configured rules' : 'No emails will be delivered' }}</div>
+  </div>
+  <div class="card">
+    <div class="label">Active rules</div>
+    <div class="value" style="font-size:17px">{{ activeRules() }}</div>
+    <div class="sub">{{ configurations().length }} configured rule{{ configurations().length === 1 ? '' : 's' }}</div>
+  </div>
+  <div class="card">
+    <div class="label">Queue</div>
+    <div class="value" style="font-size:17px">{{ queuedCount() }}</div>
+    <div class="sub">{{ sentCount() }} sent · {{ failedCount() }} failed</div>
+  </div>
+  <div class="card">
+    <div class="label">Delivery service</div>
+    <div class="value" style="font-size:17px">{{ settings().deliveryLabel || 'Backend email service' }}</div>
+    <div class="sub">{{ settings().queueLabel || 'Backend outbox queue' }}</div>
+  </div>
+</div>
+
+<div class="panel">
+  <h2>Delivery settings</h2>
+  <div class="desc">
+    SMTP, RabbitMQ and Microsoft 365 credentials are held by the backend. This screen never connects directly to
+    RabbitMQ or the mail server.
+  </div>
+
+  <div [formGroup]="settingsForm" class="emn-delivery">
+    <div class="grow">
+      <div class="fgroup">
+        <label>Email notifications</label>
+        <label class="switch" style="display:inline-flex;align-items:center;gap:8px;margin-top:4px">
+          <input type="checkbox" formControlName="enabled" (change)="saveSettings()" [disabled]="settingsSaving() || loading()">
+          <span class="tr"></span>
+          <span>{{ settingsForm.get('enabled')?.value ? 'ON' : 'OFF' }}</span>
+        </label>
+        @if (settingsSaving()) { <div class="hint">Saving delivery setting…</div> }
+      </div>
+    </div>
+
+    <div class="grow">
+      <div class="fgroup">
+        <label>Default From email</label>
+        <div class="emn-readonly">{{ settings().fromEmail || 'ims.unichemlabs@unichemlabs.com' }}</div>
+        <div class="hint">Read-only. The sender address is fixed by the backend.</div>
+      </div>
+    </div>
+
+    <div class="grow">
+      <div class="fgroup">
+        <label>Delivery pipeline</label>
+        <div class="emn-readonly">{{ settings().deliveryLabel || 'Backend email service' }}</div>
+        <div class="hint">Angular → Spring Boot REST → backend queue → mail consumer</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="seg-tabs" style="margin-bottom:14px">
+  <button type="button" [class.on]="tab() === 'configurations'" (click)="tab.set('configurations')">Configurations</button>
+  <button type="button" [class.on]="tab() === 'history'" (click)="openHistory()">Email History</button>
+</div>
+
+@if (tab() === 'configurations') {
+  <div class="panel">
+    <div class="toolbar">
+      <div>
+        <h2 style="margin:0">Action-driven email rules</h2>
+        <div class="desc" style="margin:3px 0 0">Each rule selects a backend action, recipients, template and optional report.</div>
+      </div>
+      <span class="spacer"></span>
+      <button type="button" class="btn secondary small" (click)="openCreate()">+ Add email rule</button>
+    </div>
+
+    <div class="tablewrap">
+      <table class="plain emn-table">
+        <thead>
+          <tr>
+            <th>Trigger / Action</th><th>Type</th><th>To</th><th>CC / BCC</th><th>Report</th>
+            <th>Subject</th><th>Status</th><th>Updated</th><th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of configurations(); track row.id) {
+            <tr>
+              <td>
+                <b>{{ row.actionLabel || row.actionKey }}</b>
+                <div class="hint">{{ row.actionKey }}</div>
+              </td>
+              <td><span class="tag {{ row.emailType === 'EMAIL_WITH_REPORT' ? 'info' : 'mat' }}">{{ row.emailType === 'EMAIL_WITH_REPORT' ? 'Email + Report' : 'Notification' }}</span></td>
+              <td class="emn-wrap">{{ row.recipientsTo || '—' }}</td>
+              <td class="emn-wrap">
+                <div>{{ row.recipientsCc || '—' }}</div>
+                @if (row.recipientsBcc) { <div class="hint">BCC: {{ row.recipientsBcc }}</div> }
+              </td>
+              <td>
+                @if (row.emailType === 'EMAIL_WITH_REPORT') {
+                  <div>{{ reportLabel(row.reportName) }}</div>
+                  <span class="tag mat">{{ row.reportFormat || '—' }}</span>
+                } @else {
+                  <span class="hint">No attachment</span>
+                }
+              </td>
+              <td class="emn-wrap">{{ row.subject }}</td>
+              <td><span class="tag {{ row.active ? 'ok' : '' }}">{{ row.active ? 'Active' : 'Inactive' }}</span></td>
+              <td class="hint">
+                {{ row.updatedAt ? fmtDT(row.updatedAt) : '—' }}
+                @if (row.updatedBy) { <div>by {{ row.updatedBy }}</div> }
+              </td>
+              <td style="white-space:nowrap">
+                <button type="button" class="btn secondary small" (click)="openEdit(row)">Edit</button>
+                <button type="button" class="btn secondary small" (click)="toggleRule(row)" [disabled]="removingId() !== null">
+                  {{ row.active ? 'Disable' : 'Enable' }}
+                </button>
+                <button type="button" class="btn danger small" (click)="deleteRule(row)" [disabled]="removingId() !== null">
+                  {{ removingId() === row.id ? 'Deleting…' : 'Delete' }}
+                </button>
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="9" class="emn-empty">No email rules configured. Add a rule to start using action-driven notifications.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}
+
+@if (tab() === 'history') {
+  <div class="panel">
+    <div class="toolbar">
+      <div>
+        <h2 style="margin:0">Email history &amp; delivery status</h2>
+        <div class="desc" style="margin:3px 0 0">Backend-recorded queue, delivery and failure statuses.</div>
+      </div>
+    </div>
+
+    <div class="emn-toolbar">
+      <div class="fsel" style="height:34px;min-width:240px;flex:1 1 260px;max-width:400px">
+        <span class="ic"><ic n="search" [size]="15"/></span>
+        <input type="text" placeholder="Search action, recipient or subject"
+               [ngModel]="historySearch()" (ngModelChange)="historySearch.set($event)"
+               (keydown.enter)="refreshHistory()">
+      </div>
+      <div class="fgroup" style="min-width:150px">
+        <select [ngModel]="historyStatus()" (ngModelChange)="historyStatus.set($event)" (change)="refreshHistory()" style="height:34px">
+          <option value="">All statuses</option>
+          <option value="QUEUED">Queued</option>
+          <option value="PROCESSING">Processing</option>
+          <option value="SENT">Sent</option>
+          <option value="FAILED">Failed</option>
+          <option value="RETRYING">Retrying</option>
+        </select>
+      </div>
+      <button type="button" class="btn secondary small" (click)="refreshHistory()" [disabled]="historyLoading()">
+        {{ historyLoading() ? 'Loading…' : 'Search' }}
+      </button>
+      <button type="button" class="btn secondary small" (click)="clearHistoryFilters()" [disabled]="historyLoading()">Clear</button>
+      <button type="button" class="btn secondary small" (click)="exportHistory()">Export CSV</button>
+      <span class="spacer"></span>
+      <span class="hint">{{ filteredHistory().length }} shown · {{ history().length }} total</span>
+    </div>
+
+    @if (historyError()) { <div class="autherr" style="margin-bottom:10px"><b>Request failed.</b> {{ historyError() }}</div> }
+    @if (historyLoading()) { <div class="hint" style="margin-bottom:10px">Loading email history…</div> }
+
+    <div class="tablewrap">
+      <table class="plain emn-history-table">
+        <thead>
+          <tr>
+            <th>Date / Time</th><th>Action</th><th>Recipient</th><th>Type</th><th>Attachment</th>
+            <th>Status</th><th>Subject</th><th>By</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of filteredHistory(); track row.id) {
+            <tr>
+              <td class="hint">{{ row.at ? fmtDT(row.at) : '—' }}</td>
+              <td><b>{{ actionName(row) }}</b></td>
+              <td class="emn-wrap">
+                {{ row.toAddress || '—' }}
+                @if (row.cc) { <div class="hint">CC: {{ row.cc }}</div> }
+                @if (row.bcc) { <div class="hint">BCC: {{ row.bcc }}</div> }
+              </td>
+              <td>{{ typeLabel(row) }}</td>
+              <td>{{ attachmentLabel(row) }}</td>
+              <td>
+                <span class="tag {{ statusClass(row.status) }}">{{ row.status || 'QUEUED' }}</span>
+                @if (row.errorMessage) { <div class="hint emn-wrap">{{ row.errorMessage }}</div> }
+              </td>
+              <td class="emn-wrap">{{ row.subject || '—' }}</td>
+              <td>{{ row.byUser || '—' }}</td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="emn-empty">No email history records match the current filters.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  </div>
+}
+
+@if (editorOpen()) {
+  <div class="modal">
+    <div class="modalbox emn-editor">
+      <div class="toolbar" style="margin-bottom:10px">
+        <div>
+          <h2 style="margin:0">{{ editingId() ? 'Edit email rule' : 'New email rule' }}</h2>
+          <div class="desc" style="margin:3px 0 0">Choose an action, recipients, template and optional backend-generated report.</div>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="btn secondary small" (click)="closeEditor()" [disabled]="saving() || testing()">Close</button>
+      </div>
+
+      @if (editorError()) { <div class="autherr" style="margin-bottom:10px"><b>Could not save.</b> {{ editorError() }}</div> }
+
+      <div [formGroup]="ruleForm">
+        <div class="emn-formgrid">
+          <div class="fgroup">
+            <label>Trigger / Action <span style="color:var(--red)">*</span></label>
+            <select formControlName="actionKey" (change)="onActionChange()">
+              <option value="">Select an action</option>
+              @for (a of actions(); track a.key) {
+                <option [value]="a.key">{{ a.module ? a.module + ' · ' : '' }}{{ a.label }}</option>
+              }
+            </select>
+            <div class="hint">Actions are provided by the backend. New backend actions appear automatically.</div>
+          </div>
+
+          <div class="fgroup">
+            <label>Status</label>
+            <label class="switch" style="display:inline-flex;align-items:center;gap:8px;margin-top:4px">
+              <input type="checkbox" formControlName="active">
+              <span class="tr"></span>
+              <span>{{ ruleForm.get('active')?.value ? 'Active' : 'Inactive' }}</span>
+            </label>
+          </div>
+        </div>
+
+        <h4 style="margin:16px 0 6px;color:var(--navy);font-size:13px">Email type</h4>
+        <div class="emn-type">
+          <label>
+            <input type="radio" name="emailType" value="NOTIFICATION_ONLY"
+                   [checked]="ruleForm.get('emailType')?.value === 'NOTIFICATION_ONLY'"
+                   (change)="setEmailType('NOTIFICATION_ONLY')">
+            <span><b>Notification Only</b><span>To, CC, BCC, subject and body. No attachment is generated.</span></span>
+          </label>
+          <label>
+            <input type="radio" name="emailType" value="EMAIL_WITH_REPORT"
+                   [checked]="ruleForm.get('emailType')?.value === 'EMAIL_WITH_REPORT'"
+                   (change)="setEmailType('EMAIL_WITH_REPORT')">
+            <span><b>Email + Report</b><span>The backend generates and attaches the selected report.</span></span>
+          </label>
+        </div>
+
+        <h4 style="margin:16px 0 6px;color:var(--navy);font-size:13px">Recipients</h4>
+        <div class="emn-grid2">
+          @for (field of [
+            { key: 'to', control: 'recipientsTo', label: 'To', required: true },
+            { key: 'cc', control: 'recipientsCc', label: 'CC', required: false },
+            { key: 'bcc', control: 'recipientsBcc', label: 'BCC', required: false }
+          ]; track field.key) {
+            <div class="fgroup">
+              <label>{{ field.label }} @if (field.required) { <span style="color:var(--red)">*</span> }</label>
+              <div class="emn-chip-list">
+                @for (email of recipients(field.control); track email) {
+                  <span class="emn-recipient">
+                    {{ email }}
+                    <button type="button" (click)="removeRecipient(field.key, email)" title="Remove">×</button>
+                  </span>
+                } @empty {
+                  <span class="hint">No recipients added</span>
+                }
+              </div>
+              <div class="emn-add">
+                <input type="email" [placeholder]="'Add ' + field.label + ' email'"
+                       [ngModel]="recipientInput(field.key)" [ngModelOptions]="{ standalone: true }"
+                       (ngModelChange)="setRecipientInput(field.key, $event)"
+                       (keydown.enter)="addRecipient(field.key, $event)">
+                <button type="button" class="btn secondary small" (click)="addRecipient(field.key)">Add</button>
+              </div>
+              @if (recipientError(field.key)) { <div class="emn-error">{{ recipientError(field.key) }}</div> }
+            </div>
+          }
+        </div>
+
+        <h4 style="margin:16px 0 6px;color:var(--navy);font-size:13px">Email template</h4>
+        <div class="fgroup">
+          <label>Subject <span style="color:var(--red)">*</span></label>
+          <input type="text" formControlName="subject" placeholder="Subject shown to recipients">
+        </div>
+        <div class="fgroup" style="margin-top:10px">
+          <label>Email body <span style="color:var(--red)">*</span></label>
+          <textarea formControlName="body" rows="7" placeholder="Hello userName, your request requestId has been approved."></textarea>
+          @if (placeholders().length) {
+            <div class="hint" style="margin-top:5px">Available placeholders for the selected action — click to insert:</div>
+            <div class="emn-ph">
+              @for (p of placeholders(); track p) {
+                <button type="button" (click)="insertPlaceholder(p)">{{ '{{' + p + '}}' }}</button>
+              }
+            </div>
+          } @else {
+            <div class="hint" style="margin-top:5px">Select an action to see the backend-supported placeholders.</div>
+          }
+        </div>
+
+        @if (ruleForm.get('emailType')?.value === 'EMAIL_WITH_REPORT') {
+          <h4 style="margin:16px 0 6px;color:var(--navy);font-size:13px">Report configuration</h4>
+          <div class="emn-formgrid">
+            <div class="fgroup">
+              <label>Report name <span style="color:var(--red)">*</span></label>
+              <select formControlName="reportName" (change)="onReportChange()">
+                <option value="">Select a report</option>
+                @for (r of reports(); track r.key) {
+                  <option [value]="r.key">{{ r.label }}</option>
+                }
+              </select>
+            </div>
+            <div class="fgroup">
+              <label>Report format <span style="color:var(--red)">*</span></label>
+              <select formControlName="reportFormat">
+                <option value="">Select format</option>
+                @for (f of reportFormatOptions(); track f) {
+                  <option [value]="f">{{ f === 'EXCEL' ? 'Excel' : f }}</option>
+                }
+              </select>
+            </div>
+          </div>
+          <div class="note" style="margin-top:10px">
+            The backend generates the report, stores it temporarily, attaches it to the email and deletes the
+            temporary file after delivery. Angular only saves the report selection.
+          </div>
+        }
+
+        <div class="emn-testbox" [formGroup]="testForm">
+          <b style="color:var(--navy);font-size:12.5px">Send test email</b>
+          <div class="hint" style="margin:2px 0 8px">
+            The test uses {{ settings().fromEmail || 'ims.unichemlabs@unichemlabs.com' }} and never triggers a business action.
+            @if (ruleForm.get('emailType')?.value === 'EMAIL_WITH_REPORT') {
+              A test report attachment will be generated by the backend.
+            }
+          </div>
+          <div class="row">
+            <div class="fgroup">
+              <label>Test recipient</label>
+              <input type="email" formControlName="to" placeholder="test@unichemlabs.com">
+              @if (testForm.get('to')?.invalid && testForm.get('to')?.touched) {
+                <div class="emn-error">Enter a valid test recipient email.</div>
+              }
+            </div>
+            <button type="button" class="btn secondary" (click)="sendTest()" [disabled]="testing() || testForm.invalid">
+              {{ testing() ? 'Sending…' : 'Send Test Email' }}
+            </button>
+          </div>
+          @if (testError()) { <div class="emn-error">{{ testError() }}</div> }
+        </div>
+
+        <div class="emn-submit">
+          <button type="button" class="btn" (click)="save()" [disabled]="!canSave()">
+            {{ saving() ? 'Saving…' : (editingId() ? 'Save changes' : 'Create rule') }}
+          </button>
+          <button type="button" class="btn secondary" (click)="closeEditor()" [disabled]="saving() || testing()">Cancel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

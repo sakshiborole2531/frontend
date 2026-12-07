@@ -19,6 +19,7 @@ export const routes: Routes = [
       { path: 'sap', data: { perm: ['sap.config', 'masters.edit'] }, loadComponent: () => import('./pages/sap/sap-integration.component').then(m => m.SapIntegrationComponent) },
       { path: 'data', data: { perm: ['data.edit', 'data.approve'] }, loadComponent: () => import('./pages/data/data.component').then(m => m.DataComponent) },
       { path: 'masters', data: { perm: 'masters.edit' }, loadComponent: () => import('./pages/masters/masters.component').then(m => m.MastersComponent) },
+      { path: 'email-notifications', data: { perm: 'masters.edit', title: 'Email Notifications' }, loadComponent: () => import('./pages/email-notifications/email-notifications.component').then(m => m.EmailNotificationsComponent) },
       { path: 'audit', data: { perm: 'audit.view', title: 'Audit History' }, loadComponent: () => import('./pages/audit-history/audit-history.component').then(m => m.AuditHistoryComponent) },
       { path: 'users', data: { perm: ['users.manage', 'audit.view'] }, loadComponent: () => import('./pages/users/users.component').then(m => m.UsersComponent) },
       { path: 'profile', loadComponent: () => import('./pages/profile/profile.component').then(m => m.ProfileComponent) }
