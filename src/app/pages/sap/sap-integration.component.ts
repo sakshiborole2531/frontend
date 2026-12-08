@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+﻿import { Component, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Location } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -14,7 +14,7 @@ import {
 } from '../../core/models';
 import { UI } from '../../shared/ui';
 
-/** SAP Integration screen — connection, mapping and the flexible daily inventory import scheduler. */
+/** SAP Integration screen â€” connection, mapping and the flexible daily inventory import scheduler. */
 @Component({
   selector: 'app-sap-integration',
   standalone: true,
@@ -45,22 +45,22 @@ export class SapIntegrationComponent {
 
   enabled = computed(() => Boolean(this.scheduler()?.enabled));
   schedules = computed(() => this.scheduler()?.schedules ?? []);
-  folder = computed(() => this.scheduler()?.folderPath || this.status()?.configuredFolderPath || '—');
+  folder = computed(() => this.scheduler()?.folderPath || this.status()?.configuredFolderPath || 'â€”');
   latest = computed(() => this.history()[0] ?? null);
   latestFile = computed(() =>
-    this.status()?.latestFileName || this.latest()?.fileName || this.status()?.configuredFileName || '—');
+    this.status()?.latestFileName || this.latest()?.fileName || this.status()?.configuredFileName || 'â€”');
   latestFileSize = computed(() => {
     const s = this.status();
     const size = s?.latestFileSize ?? this.latest()?.fileSize;
-    return size != null ? this.formatBytes(size) : '—';
+    return size != null ? this.formatBytes(size) : 'â€”';
   });
   latestFileModified = computed(() => {
     const value = this.status()?.latestFileModifiedAt || this.latest()?.fileModifiedAt;
-    return value ? fmtDT(value) : '—';
+    return value ? fmtDT(value) : 'â€”';
   });
   nextImport = computed(() => {
     const st = this.status()?.nextScheduledImport || this.scheduler()?.nextRun;
-    return st ? fmtDT(st) : '—';
+    return st ? fmtDT(st) : 'â€”';
   });
   lastImport = computed(() => {
     const s = this.status()?.lastSuccessfulImport;
@@ -88,7 +88,7 @@ export class SapIntegrationComponent {
     if (code.includes('SUCCESS') || code === 'OK') return 'SUCCESS';
     if (code.includes('WAIT')) return 'WAITING FOR NEXT IMPORT';
     if (code.includes('DISABLED')) return 'DISABLED';
-    return code || '—';
+    return code || 'â€”';
   });
   isFailed = computed(() => this.importStatus() === 'FAILED');
   detectionStatus = computed(() => this.running() ? 'NEW FILE DETECTED' : '');
@@ -99,7 +99,7 @@ export class SapIntegrationComponent {
     return this.latest()?.fileReplaced ? 'YES' : 'NO';
   });
   replacementFlow = computed(() => {
-    if (this.running()) return 'New file detected → Replacing previous file → Importing';
+    if (this.running()) return 'New file detected â†’ Replacing previous file â†’ Importing';
     const r = this.lastRunResult();
     if (!r) return '';
     const status = String(r.status || '').toUpperCase();
@@ -122,9 +122,9 @@ export class SapIntegrationComponent {
     switch (this.importStatus()) {
       case 'FAILED': return backendMessage || 'Import failed.';
       case 'SKIPPED': return 'No new file detected. The existing file has already been imported.';
-      case 'RUNNING': return 'New file detected → Replacing previous file → Importing';
+      case 'RUNNING': return 'New file detected â†’ Replacing previous file â†’ Importing';
       case 'SUCCESS': return latest?.fileReplaced ? 'File replaced and imported successfully' : 'Latest inventory file imported successfully.';
-      default: return backendMessage || '—';
+      default: return backendMessage || 'â€”';
     }
   });
 
@@ -310,23 +310,23 @@ export class SapIntegrationComponent {
     this.refreshScheduler();
   }
 
-  /** Human-readable status/message derived only from backend history fields. */
+  /** Human-readable status derived only from backend history fields. */
   historyStatus(row: any): string {
     const code = String(row?.status || '').toUpperCase();
-    if (code.includes('SUCCESS')) return 'SUCCESS';
-    if (code.includes('FAIL') || code.includes('ERROR')) return 'FAILED';
-    if (code.includes('RUNNING')) return 'RUNNING';
     if (code.includes('SKIP')) return 'SKIPPED';
+    if (code.includes('FAIL') || code.includes('ERROR')) return 'FAILED';
+    if (code.includes('RUNNING') || code.includes('PROCESS')) return 'PROCESSING';
+    if (code.includes('SUCCESS') || code === 'OK' || code === 'IMPORT SUCCESSFUL') return 'IMPORTED';
     return row?.status || '—';
   }
 
   historyMessage(row: any): string {
     if (!row) return '—';
+    const st = this.historyStatus(row);
+    if (st === 'SKIPPED') return 'File content/version already imported';
     const backendMessage = row.errorDetails || row.errorMessage || '';
-    if (this.historyStatus(row) === 'SKIPPED') return 'File version already imported';
-    if (this.historyStatus(row) === 'SUCCESS' && row.fileReplaced) {
-      return 'New file replaced previous file and imported successfully';
-    }
+    if (st === 'FAILED') return backendMessage || 'Import failed';
+    if (st === 'PROCESSING') return backendMessage || 'Import currently running';
     return backendMessage || '—';
   }
 
@@ -334,11 +334,44 @@ export class SapIntegrationComponent {
   shortHash(hash?: string | null): string {
     const value = (hash || '').trim();
     if (!value) return '—';
-    return value.length > 14 ? `${value.slice(0, 8)}…${value.slice(-6)}` : value;
+    return value.length > 14 ? `${value.slice(0, 8)}...${value.slice(-6)}` : value;
+  }
+
+  historyChecksum(row: any): string {
+    return row?.newFileHash || row?.fileHash || '';
+  }
+
+  historyFileSize(row: any): string {
+    return this.formatBytes(row?.fileSize);
+  }
+
+  historyFileModified(row: any): string {
+    const value = row?.fileModifiedAt;
+    return value ? fmtDT(value) : '—';
+  }
+
+  historyTotal(row: any): number {
+    return Number(row?.recordsRead ?? row?.totalRecords ?? 0);
+  }
+
+  historyInserted(row: any): number {
+    return Number(row?.recordsInserted ?? row?.addedRecords ?? 0);
+  }
+
+  historyUpdated(row: any): number {
+    return Number(row?.recordsUpdated ?? row?.updatedRecords ?? 0);
+  }
+
+  historyDuplicate(row: any): number | string {
+    return row?.duplicateRecords == null ? '—' : Number(row.duplicateRecords);
+  }
+
+  historyFailed(row: any): number {
+    return Number(row?.failedRecords ?? 0);
   }
 
   formatBytes(bytes?: number | null): string {
-    if (bytes == null || !isFinite(Number(bytes)) || Number(bytes) <= 0) return '—';
+    if (bytes == null || !isFinite(Number(bytes)) || Number(bytes) <= 0) return 'â€”';
     const value = Number(bytes);
     if (value >= 1024 * 1024) return (value / (1024 * 1024)).toFixed(2) + ' MB';
     if (value >= 1024) return (value / 1024).toFixed(1) + ' KB';
@@ -348,7 +381,7 @@ export class SapIntegrationComponent {
   displayTime(time?: string | null): string {
     const value = (time || '').trim();
     const match = /^(\d{2}):(\d{2})$/.exec(value);
-    if (!match) return value || '—';
+    if (!match) return value || 'â€”';
     const hour = Number(match[1]);
     const minute = match[2];
     const suffix = hour >= 12 ? 'PM' : 'AM';
@@ -365,3 +398,5 @@ export class SapIntegrationComponent {
     else this.router.navigate(['/dashboard']);
   }
 }
+
+

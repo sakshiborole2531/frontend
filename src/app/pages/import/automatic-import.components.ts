@@ -1,4 +1,4 @@
-import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
+﻿import { Component, EventEmitter, Input, Output, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -8,7 +8,7 @@ import { UI } from '../../shared/ui';
 
 /** Formats file size in bytes into a clean human-readable string (KB / MB). */
 export function formatBytes(bytes?: number | null): string {
-  if (bytes === null || bytes === undefined || isNaN(Number(bytes)) || Number(bytes) <= 0) return '—';
+  if (bytes === null || bytes === undefined || isNaN(Number(bytes)) || Number(bytes) <= 0) return 'â€”';
   const b = Number(bytes);
   if (b >= 1024 * 1024) return (b / (1024 * 1024)).toFixed(2) + ' MB';
   if (b >= 1024) return (b / 1024).toFixed(1) + ' KB';
@@ -24,7 +24,7 @@ export function formatFileFormatLabel(fmt?: string | null, fileName?: string | n
     APP: 'Inventory Template (.xlsx / .xls)'
   };
   const base = map[fmt || 'SAPSTOCK'] || fmt || 'Excel (.xlsx / .xls)';
-  return ext ? `${ext} · ${base}` : base;
+  return ext ? `${ext} Â· ${base}` : base;
 }
 
 /**
@@ -132,7 +132,7 @@ export class AutomaticImportStatusComponent {
           <div class="eyebrow" style="color:var(--orange)">{{ data.eyebrow || 'Automatic Daily Import' }}</div>
           <h3>{{ data.title }}</h3>
         </div>
-        <button class="x" [mat-dialog-close]="false">×</button>
+        <button class="x" [mat-dialog-close]="false">Ã—</button>
       </div>
       <div class="cinfo warn" style="margin-top:6px;margin-bottom:12px">
         <ic n="alert" [size]="18"/>
@@ -143,7 +143,7 @@ export class AutomaticImportStatusComponent {
       </div>
       <div class="kv" style="grid-template-columns:1fr 1fr;background:var(--surface2);padding:10px 12px;border-radius:10px;border:1px solid var(--border)">
         <div><span>Configured Folder Path</span><b>{{ data.folderPath || 'C:\\Inventory_Sap' }}</b></div>
-        <div><span>Selected Excel File</span><b>{{ data.fileName || '—' }}</b></div>
+        <div><span>Selected Excel File</span><b>{{ data.fileName || 'â€”' }}</b></div>
         <div><span>Import Mode</span><b>Replace all inventory in authorized scope</b></div>
         <div><span>Schedule Frequency</span><b>Every {{ data.frequencyHours || 24 }} Hours ({{ data.startTime || '06:00' }})</b></div>
       </div>
@@ -202,13 +202,13 @@ export class AutomaticImportConfirmationDialog {
           <label>Selected Excel file *</label>
           <div style="display:flex;gap:6px">
             <input type="text" [(ngModel)]="draft.fileName" placeholder="Select .xlsx or .xls file" style="flex:1" readonly>
-            <button type="button" class="btn secondary small" (click)="browseFile.emit()" [disabled]="saving" title="Browse .xlsx / .xls file">Browse…</button>
+            <button type="button" class="btn secondary small" (click)="browseFile.emit()" [disabled]="saving" title="Browse .xlsx / .xls file">Browseâ€¦</button>
           </div>
         </div>
         <div class="fgroup">
           <label>File format</label>
           <select [(ngModel)]="draft.fileFormat" [disabled]="saving">
-            <option value="SAPSTOCK">SAP stock report — Unichem layout (.xlsx / .xls)</option>
+            <option value="SAPSTOCK">SAP stock report â€” Unichem layout (.xlsx / .xls)</option>
             <option value="AUTO">Detect automatically (.xlsx / .xls)</option>
             <option value="APP">Inventory template (this app)</option>
           </select>
@@ -260,7 +260,7 @@ export class AutomaticImportConfirmationDialog {
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:12px;flex-wrap:wrap">
         <button type="button" class="btn secondary small" (click)="cancelConfig.emit()" [disabled]="saving">Cancel</button>
         <button type="button" class="btn small" (click)="saveConfig.emit()" [disabled]="saving">
-          <ic n="check" [size]="14"/> {{ saving ? 'Saving…' : 'Save Configuration' }}
+          <ic n="check" [size]="14"/> {{ saving ? 'Savingâ€¦' : 'Save Configuration' }}
         </button>
       </div>
     </div>
@@ -312,7 +312,7 @@ export class AutomaticImportConfigurationComponent {
           <mat-progress-bar mode="indeterminate"/>
           @if (running) {
             <div class="hint" style="margin-top:4px;color:var(--orange);font-weight:700">
-              Importing SAP inventory file ({{ config.fileName || 'configured file' }})… Please wait for the backend result.
+              Importing SAP inventory file ({{ config.fileName || 'configured file' }})â€¦ Please wait for the backend result.
             </div>
           }
         </div>
@@ -322,7 +322,7 @@ export class AutomaticImportConfigurationComponent {
         <div class="note" style="border-color:var(--red);background:var(--red-bg);color:var(--red);margin-top:8px">
           <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:8px">
             <div><b style="color:var(--red)">Automatic Import Error:</b> {{ errorMessage }}</div>
-            <button type="button" class="iconbtn" (click)="clearError.emit()" title="Dismiss">✕</button>
+            <button type="button" class="iconbtn" (click)="clearError.emit()" title="Dismiss">âœ•</button>
           </div>
         </div>
       }
@@ -350,7 +350,7 @@ export class AutomaticImportConfigurationComponent {
         </div>
         <div>
           <span>Last modified</span>
-          <b>{{ config.fileLastModified ? fmtDT(config.fileLastModified) : '—' }}</b>
+          <b>{{ config.fileLastModified ? fmtDT(config.fileLastModified) : 'â€”' }}</b>
         </div>
         <div>
           <span>Last successful import</span>
@@ -358,7 +358,7 @@ export class AutomaticImportConfigurationComponent {
         </div>
         <div>
           <span>Last import status</span>
-          <b>{{ status.lastImportStatus || status.status || '—' }}</b>
+          <b>{{ status.lastImportStatus || status.status || 'â€”' }}</b>
         </div>
         <div>
           <span>Records read</span>
@@ -424,7 +424,7 @@ export class AutomaticImportConfigurationComponent {
           class="btn small"
           (click)="runNowClick.emit()"
           [disabled]="loading || saving || running || !config.fileName">
-          <ic n="refresh" [size]="14"/> {{ running ? 'Importing…' : 'Run Import Now' }}
+          <ic n="refresh" [size]="14"/> {{ running ? 'Importingâ€¦' : 'Run Import Now' }}
         </button>
       </div>
 
@@ -465,7 +465,7 @@ export class AutomaticImportCardComponent {
   fmtDT = fmtDT;
   formatBytes = formatBytes;
   formatFileFormatLabel = formatFileFormatLabel;
-  numberOrDash(v?: number | null) { return v == null ? '—' : Number(v).toLocaleString('en-IN'); }
+  numberOrDash(v?: number | null) { return v == null ? 'â€”' : Number(v).toLocaleString('en-IN'); }
 }
 
 /**
@@ -494,7 +494,7 @@ export class AutomaticImportCardComponent {
           <span class="ic"><ic n="search" [size]="15"/></span>
           <input
             type="text"
-            placeholder="Search file name, import type or error…"
+            placeholder="Search file name, import type or errorâ€¦"
             [ngModel]="searchQuery()"
             (ngModelChange)="onSearchChange($event)">
         </div>
@@ -522,61 +522,47 @@ export class AutomaticImportCardComponent {
         <table>
           <thead>
             <tr>
-              <th style="cursor:pointer" (click)="toggleSort('importedAt')">
-                Import date/time {{ sortIndicator('importedAt') }}
-              </th>
-              <th style="cursor:pointer" (click)="toggleSort('fileName')">
-                File name {{ sortIndicator('fileName') }}
-              </th>
-              <th style="cursor:pointer" (click)="toggleSort('importType')">
-                Import type {{ sortIndicator('importType') }}
-              </th>
-              <th class="num" style="cursor:pointer" (click)="toggleSort('totalRecords')">
-                Total records {{ sortIndicator('totalRecords') }}
-              </th>
-              <th class="num" style="cursor:pointer" (click)="toggleSort('addedRecords')">
-                Added records {{ sortIndicator('addedRecords') }}
-              </th>
-              <th class="num" style="cursor:pointer" (click)="toggleSort('updatedRecords')">
-                Updated records {{ sortIndicator('updatedRecords') }}
-              </th>
-              <th class="num" style="cursor:pointer" (click)="toggleSort('failedRecords')">
-                Failed records {{ sortIndicator('failedRecords') }}
-              </th>
-              <th style="cursor:pointer" (click)="toggleSort('status')">
-                Status {{ sortIndicator('status') }}
-              </th>
-              <th>Error details</th>
+              <th style="cursor:pointer" (click)="toggleSort('fileName')">File Name {{ sortIndicator('fileName') }}</th>
+              <th class="num">File Size</th>
+              <th>File Modified Time</th>
+              <th>File Version / SHA-256</th>
+              <th style="cursor:pointer" (click)="toggleSort('importedAt')">Import Time {{ sortIndicator('importedAt') }}</th>
+              <th class="num" style="cursor:pointer" (click)="toggleSort('totalRecords')">Total Rows {{ sortIndicator('totalRecords') }}</th>
+              <th class="num" style="cursor:pointer" (click)="toggleSort('addedRecords')">Inserted {{ sortIndicator('addedRecords') }}</th>
+              <th class="num" style="cursor:pointer" (click)="toggleSort('updatedRecords')">Updated {{ sortIndicator('updatedRecords') }}</th>
+              <th class="num">Duplicate</th>
+              <th class="num" style="cursor:pointer" (click)="toggleSort('failedRecords')">Failed {{ sortIndicator('failedRecords') }}</th>
+              <th style="cursor:pointer" (click)="toggleSort('status')">Status {{ sortIndicator('status') }}</th>
+              <th>Reason</th>
             </tr>
           </thead>
-          <tbody>
+                    <tbody>
             @for (item of pagedRows(); track item.id) {
               <tr (click)="inspectRow.emit(item)" style="cursor:pointer" title="Click to inspect import run details">
-                <td>{{ fmtDT(item.importedAt) }}</td>
                 <td><b>{{ item.fileName }}</b></td>
-                <td>{{ item.importType }}</td>
-                <td class="num">{{ item.totalRecords | qty }}</td>
-                <td class="num" style="color:var(--green);font-weight:700">{{ item.addedRecords | qty }}</td>
-                <td class="num" style="color:var(--blue);font-weight:700">{{ item.updatedRecords | qty }}</td>
-                <td class="num" [style.color]="item.failedRecords > 0 ? 'var(--red)' : 'var(--mute)'" [style.font-weight]="item.failedRecords > 0 ? '700' : '400'">
-                  {{ item.failedRecords | qty }}
+                <td class="num">{{ formatBytes(item.fileSize) }}</td>
+                <td>{{ item.fileModifiedAt ? fmtDT(item.fileModifiedAt) : '—' }}</td>
+                <td class="wrap" [title]="item.newFileHash || item.fileHash || 'No checksum available'">
+                  {{ shortHash(item.newFileHash || item.fileHash) }}
+                </td>
+                <td>{{ fmtDT(item.importedAt) }}</td>
+                <td class="num">{{ rowTotal(item) | qty }}</td>
+                <td class="num" style="color:var(--green);font-weight:700">{{ rowInserted(item) | qty }}</td>
+                <td class="num" style="color:var(--blue);font-weight:700">{{ rowUpdated(item) | qty }}</td>
+                <td class="num">{{ rowDuplicate(item) }}</td>
+                <td class="num" [style.color]="rowFailed(item) > 0 ? 'var(--red)' : 'var(--mute)'" [style.font-weight]="rowFailed(item) > 0 ? '700' : '400'">
+                  {{ rowFailed(item) | qty }}
                 </td>
                 <td>
-                  <app-automatic-import-status [status]="item.status"/>
+                  <span class="tag" [class.ok]="statusLabel(item) === 'IMPORTED'" [class.bad]="statusLabel(item) === 'FAILED'" [class.warn]="statusLabel(item) === 'SKIPPED' || statusLabel(item) === 'PROCESSING'">
+                    {{ statusLabel(item) }}
+                  </span>
                 </td>
-                <td class="wrap">
-                  @if (item.errorDetails) {
-                    <span [style.color]="item.status === 'Import Failed' || item.status === 'Failed' ? 'var(--red)' : 'var(--mute)'">
-                      {{ item.errorDetails }}
-                    </span>
-                  } @else {
-                    <span class="hint">—</span>
-                  }
-                </td>
+                <td class="wrap">{{ reason(item) }}</td>
               </tr>
             } @empty {
               <tr>
-                <td colspan="9" class="empty">No automatic or manual import history records match your filter.</td>
+                <td colspan="12" class="empty">No automatic or manual import history records match your filter.</td>
               </tr>
             }
           </tbody>
@@ -586,11 +572,11 @@ export class AutomaticImportCardComponent {
       @if (totalPages() > 1) {
         <div style="display:flex;align-items:center;justify-content:space-between;margin-top:10px;gap:10px;flex-wrap:wrap">
           <span class="hint">
-            Page {{ page() }} of {{ totalPages() }} · Showing {{ startIdx() + 1 }}–{{ endIdx() }} of {{ filteredAndSorted().length }}
+            Page {{ page() }} of {{ totalPages() }} Â· Showing {{ startIdx() + 1 }}â€“{{ endIdx() }} of {{ filteredAndSorted().length }}
           </span>
           <div style="display:flex;gap:6px">
-            <button type="button" class="btn secondary small" [disabled]="page() <= 1" (click)="setPage(page() - 1)">← Previous</button>
-            <button type="button" class="btn secondary small" [disabled]="page() >= totalPages()" (click)="setPage(page() + 1)">Next →</button>
+            <button type="button" class="btn secondary small" [disabled]="page() <= 1" (click)="setPage(page() - 1)">â† Previous</button>
+            <button type="button" class="btn secondary small" [disabled]="page() >= totalPages()" (click)="setPage(page() + 1)">Next â†’</button>
           </div>
         </div>
       }
@@ -598,8 +584,8 @@ export class AutomaticImportCardComponent {
       @if (selectedDetail) {
         <div class="note" style="margin-top:12px;border-style:solid;border-color:var(--orange-soft);background:var(--surface2)">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px">
-            <b style="color:var(--navy)">Import Run Details (#{{ selectedDetail.id }}) — {{ selectedDetail.fileName }}</b>
-            <button type="button" class="iconbtn" (click)="closeDetail.emit()" title="Close details">✕</button>
+            <b style="color:var(--navy)">Import Run Details (#{{ selectedDetail.id }}) â€” {{ selectedDetail.fileName }}</b>
+            <button type="button" class="iconbtn" (click)="closeDetail.emit()" title="Close details">âœ•</button>
           </div>
           <div class="kv" style="grid-template-columns:repeat(auto-fit,minmax(160px,1fr));margin-bottom:0">
             <div><span>Executed At</span><b>{{ fmtDT(selectedDetail.importedAt) }}</b></div>
@@ -628,6 +614,7 @@ export class AutomaticImportHistoryComponent {
   @Output() closeDetail = new EventEmitter<void>();
 
   fmtDT = fmtDT;
+  formatBytes = formatBytes;
   searchQuery = signal('');
   statusFilter = signal<'ALL' | 'SUCCESS' | 'FAILED'>('ALL');
   sortCol = signal<keyof AutomaticImportHistoryEntry>('importedAt');
@@ -642,14 +629,15 @@ export class AutomaticImportHistoryComponent {
     const asc = this.sortAsc();
 
     const filtered = this._entries().filter(item => {
-      if (sf === 'SUCCESS' && !(item.status === 'Import Successful' || item.status === 'OK')) return false;
-      if (sf === 'FAILED' && !(item.status === 'Import Failed' || item.status === 'Failed' || item.failedRecords > 0)) return false;
+      const st = this.statusLabel(item);
+      if (sf === 'SUCCESS' && st !== 'IMPORTED') return false;
+      if (sf === 'FAILED' && !(st === 'FAILED' || st === 'SKIPPED')) return false;
       if (!q) return true;
       return (
         (item.fileName || '').toLowerCase().includes(q) ||
-        (item.importType || '').toLowerCase().includes(q) ||
-        (item.errorDetails || '').toLowerCase().includes(q) ||
-        (item.status || '').toLowerCase().includes(q)
+        this.reason(item).toLowerCase().includes(q) ||
+        String(item.newFileHash || item.fileHash || '').toLowerCase().includes(q) ||
+        st.toLowerCase().includes(q)
       );
     });
 
@@ -706,5 +694,49 @@ export class AutomaticImportHistoryComponent {
   sortIndicator(col: keyof AutomaticImportHistoryEntry): string {
     if (this.sortCol() !== col) return '';
     return this.sortAsc() ? '▲' : '▼';
+  }
+
+  statusLabel(item: AutomaticImportHistoryEntry): 'IMPORTED' | 'SKIPPED' | 'FAILED' | 'PROCESSING' | string {
+    const code = String(item?.status || '').toUpperCase();
+    if (code.includes('SKIP')) return 'SKIPPED';
+    if (code.includes('FAIL') || code.includes('ERROR')) return 'FAILED';
+    if (code.includes('RUNNING') || code.includes('PROCESS')) return 'PROCESSING';
+    if (code.includes('SUCCESS') || code === 'OK' || code === 'IMPORT SUCCESSFUL') return 'IMPORTED';
+    return item?.status || '—';
+  }
+
+  reason(item: AutomaticImportHistoryEntry): string {
+    const st = this.statusLabel(item);
+    if (st === 'SKIPPED') return 'File content/version already imported';
+    const backendMessage = item?.errorDetails || item?.errorMessage || '';
+    if (st === 'FAILED') return backendMessage || 'Import failed';
+    if (st === 'PROCESSING') return backendMessage || 'Import currently running';
+    return backendMessage || '—';
+  }
+
+  shortHash(hash?: string | null): string {
+    const value = (hash || '').trim();
+    if (!value) return '-';
+    return value.length > 14 ? `${value.slice(0, 8)}...${value.slice(-4)}` : value;
+  }
+
+  rowTotal(item: AutomaticImportHistoryEntry): number {
+    return Number(item?.recordsRead ?? item?.totalRecords ?? 0);
+  }
+
+  rowInserted(item: AutomaticImportHistoryEntry): number {
+    return Number(item?.recordsInserted ?? item?.addedRecords ?? 0);
+  }
+
+  rowUpdated(item: AutomaticImportHistoryEntry): number {
+    return Number(item?.recordsUpdated ?? item?.updatedRecords ?? 0);
+  }
+
+  rowDuplicate(item: AutomaticImportHistoryEntry): number | string {
+    return item?.duplicateRecords == null ? '—' : Number(item.duplicateRecords);
+  }
+
+  rowFailed(item: AutomaticImportHistoryEntry): number {
+    return Number(item?.failedRecords ?? 0);
   }
 }

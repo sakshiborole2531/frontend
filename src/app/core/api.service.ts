@@ -1,4 +1,4 @@
-import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
+﻿import { HttpClient, HttpErrorResponse, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of, switchMap, throwError, timeout } from 'rxjs';
 import {
@@ -58,7 +58,7 @@ export class ApiService {
   item(id: number) { return this.get<CalcItem>('/inventory/' + id); }
   saveItem(id: number | null, body: unknown) { return id ? this.put<CalcItem>('/inventory/' + id, body) : this.post<CalcItem>('/inventory', body); }
   deleteItem(id: number) { return this.delete<void>('/inventory/' + id); }
-  /** Lightweight legacy exception feed — no exception re-sync, so large databases load reliably. */
+  /** Lightweight legacy exception feed â€” no exception re-sync, so large databases load reliably. */
   dataIssues(): Observable<DataIssue[]> {
     return this.get<LegacyDataIssue[]>('/inventory/data-issues').pipe(map(rows => rows.map(r => ({
       ...r,
@@ -80,7 +80,7 @@ export class ApiService {
     return this.post<RevokeResult>('/data-quality/lots/revoke', { lot, reason });
   }
   clearInventory() { return this.http.delete<{ deleted: number }>(this.base + '/inventory', { params: this.params({ confirm: 'DELETE ALL' }) }); }
-  /** Sends the complete browser File as multipart/form-data — no slicing or row limiting. */
+  /** Sends the complete browser File as multipart/form-data â€” no slicing or row limiting. */
   importFile(file: File, format: string, mode: string, asOf: string | null, preview: boolean): Observable<ImportResult> {
     const fd = new FormData();
     fd.append('file', file, file.name);
@@ -406,7 +406,7 @@ export class ApiService {
 
   private friendlyAutoLastStatus(raw?: string | null): string {
     const v = String(raw || '').toUpperCase();
-    if (!v) return '—';
+    if (!v) return 'â€”';
     if (v.includes('SUCCESS') || v === 'OK') return 'SUCCESS';
     if (v.includes('FAIL') || v.includes('ERROR')) return 'FAILED';
     if (v.includes('RUNNING')) return 'RUNNING';
@@ -479,28 +479,35 @@ export class ApiService {
       : code === 'RUNNING' ? 'Import Running'
       : code === 'SKIPPED' ? 'SKIPPED'
       : row?.status || '—';
+    const read = row?.recordsRead ?? row?.totalRecords;
+    const inserted = row?.recordsInserted ?? row?.addedRecords;
+    const updated = row?.recordsUpdated ?? row?.updatedRecords;
+    const skipped = row?.recordsSkipped ?? row?.failedRecords;
+    const failed = row?.failedRecords;
+    const total = row?.totalRecords ?? read;
     return {
       id: row?.id,
       importedAt: row?.importedAt || row?.importCompletedAt || row?.importStartedAt || '',
       fileName: row?.fileName || '—',
       importType: row?.importType || 'MANUAL',
-      totalRecords: Number(row?.totalRecords ?? 0),
-      addedRecords: Number(row?.addedRecords ?? row?.recordsInserted ?? 0),
-      updatedRecords: Number(row?.updatedRecords ?? row?.recordsUpdated ?? 0),
-      failedRecords: Number(row?.failedRecords ?? row?.recordsSkipped ?? 0),
+      totalRecords: Number(total ?? 0),
+      addedRecords: Number(row?.addedRecords ?? inserted ?? 0),
+      updatedRecords: Number(row?.updatedRecords ?? updated ?? 0),
+      failedRecords: Number(failed ?? 0),
       status: uiStatus,
       errorDetails: row?.errorDetails || row?.errorMessage || null,
       errorMessage: row?.errorMessage || null,
       fileSize: row?.fileSize != null ? Number(row.fileSize) : null,
-      fileModifiedAt: row?.fileModifiedAt || null,
-      recordsRead: row?.recordsRead != null ? Number(row.recordsRead) : null,
-      recordsInserted: row?.recordsInserted != null ? Number(row.recordsInserted) : null,
-      recordsUpdated: row?.recordsUpdated != null ? Number(row.recordsUpdated) : null,
-      recordsSkipped: row?.recordsSkipped != null ? Number(row.recordsSkipped) : null,
-      fileHash: row?.fileHash || row?.fileSha256 || null,
+      fileModifiedAt: row?.fileModifiedAt || row?.lastModifiedDate || null,
+      recordsRead: read != null ? Number(read) : null,
+      recordsInserted: inserted != null ? Number(inserted) : null,
+      recordsUpdated: updated != null ? Number(updated) : null,
+      recordsSkipped: skipped != null ? Number(skipped) : null,
+      duplicateRecords: row?.duplicateRecords != null ? Number(row.duplicateRecords) : null,
+      fileHash: row?.fileHash || row?.fileSha256 || row?.newFileHash || row?.newFileSha256 || null,
       previousFileHash: row?.previousFileHash || row?.previousFileSha256 || null,
-      newFileHash: row?.newFileHash || row?.newFileSha256 || null,
-      fileReplaced: Boolean(row?.fileReplaced)
+      newFileHash: row?.newFileHash || row?.newFileSha256 || row?.fileHash || row?.fileSha256 || null,
+      fileReplaced: row?.fileReplaced === true || String(row?.fileEvent || '').toUpperCase() === 'REPLACED'
     };
   }
 
@@ -545,3 +552,4 @@ export class ApiService {
     }));
   }
 }
+

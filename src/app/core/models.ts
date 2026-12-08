@@ -282,6 +282,7 @@ export interface AutomaticImportHistoryEntry {
   recordsInserted?: number | null;
   recordsUpdated?: number | null;
   recordsSkipped?: number | null;
+  duplicateRecords?: number | null;
   /** File hashes and physical-replacement result for the SAP Integration sync log. */
   fileHash?: string | null;
   previousFileHash?: string | null;
