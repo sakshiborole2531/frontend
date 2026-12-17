@@ -3,6 +3,7 @@ import { FormBuilder, FormControl, FormsModule, ReactiveFormsModule, Validators 
 import { forkJoin, of } from 'rxjs';
 import { catchError } from 'rxjs/operators';
 import { ApiService } from '../../core/api.service';
+import { AuthService } from '../../core/auth.service';
 import { ToastService } from '../../core/toast.service';
 import { errMsg } from '../../core/auth.interceptor';
 import { fmtDT } from '../../core/format';
@@ -112,8 +113,35 @@ interface EmailHistoryRow {
 })
 export class EmailNotificationsComponent {
   api = inject(ApiService);
+  auth = inject(AuthService);
   private toast = inject(ToastService);
   private fb = inject(FormBuilder);
+
+  /** Dynamic signature variables resolved from the logged-in user (preview only; backend resolves on send). */
+  readonly signatureVariables = ['user.name', 'user.designation', 'user.email'];
+
+  /** Default HTML signature inserted for NEW rules only. Uses ${...} variables; backend resolves final values on send. */
+  readonly defaultSignatureHtml = [
+    '<div style="margin-top:18px;font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#222;line-height:1.45">',
+    '  <p style="margin:0 0 14px 0">Best Regards,</p>',
+    '  <p style="margin:0 0 10px 0">',
+    '    <strong>${user.name}</strong><br>',
+    '    ${user.designation}<br>',
+    '    Email: <a href="mailto:${user.email}" style="color:#0b57d0;text-decoration:none">${user.email}</a>',
+    '  </p>',
+    '  <p style="margin:0 0 10px 0;font-size:18px;font-weight:700;letter-spacing:1px;color:#0a2a66">UNICHEM</p>',
+    '  <p style="margin:0;color:#444">',
+    '    Unichem Laboratories Ltd.<br>',
+    '    47, Kandivali Industrial Estate, Opp. Ganesh Hotel,<br>',
+    '    Kandivali West, Mumbai – 400 067, Maharashtra, India<br>',
+    '    <a href="https://www.unichemlabs.com" style="color:#0b57d0;text-decoration:none">www.unichemlabs.com</a>',
+    '  </p>',
+    '</div>'
+  ].join('\n');
+
+  defaultNewRuleBody(): string {
+    return '<p style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#222;line-height:1.45;margin:0 0 8px 0"></p>\n' + this.defaultSignatureHtml;
+  }
 
   loading = signal(false);
   saving = signal(false);
@@ -268,7 +296,7 @@ export class EmailNotificationsComponent {
       recipientsCc: [],
       recipientsBcc: [],
       subject: '',
-      body: '',
+      body: this.defaultNewRuleBody(),
       reportName: '',
       reportFormat: ''
     });
@@ -393,13 +421,70 @@ export class EmailNotificationsComponent {
     this.recipientErrors.update(e => ({ ...e, [field]: message }));
   }
 
-  insertPlaceholder(placeholder: string) {
-    const control = this.ruleForm.get('body');
+  insertPlaceholder(placeholder: string, target: 'subject' | 'body' = 'body') {
+    const control = this.ruleForm.get(target);
     const current = String(control?.value ?? '');
-    const token = `{{${placeholder}}}`;
-    control?.setValue(current ? current + (current.endsWith(' ') ? '' : ' ') + token : token);
+    const token = '${' + placeholder + '}';
+    control?.setValue(current ? (current + (current.endsWith(' ') || current.endsWith('\n') ? '' : ' ') + token) : token);
     control?.markAsDirty();
   }
+
+  insertSignature() {
+    const control = this.ruleForm.get('body');
+    const current = String(control?.value ?? '');
+    // Do not duplicate if signature markers are already present.
+    if (current.includes('${user.email}') && current.includes('Unichem Laboratories Ltd.')) {
+      this.toast.show('Signature is already present in the email body');
+      return;
+    }
+    const sep = current.trim() ? '\n' : '';
+    control?.setValue(current.replace(/\s*$/, '') + sep + this.defaultSignatureHtml);
+    control?.markAsDirty();
+  }
+
+  private sigValue(key: string): string {
+    const me: any = this.auth.me() || {};
+    const map: Record<string, string> = {
+      'user.name': String(me.name || '').trim(),
+      'user.designation': String(me.designation || '').trim(),
+      'user.email': String(me.email || '').trim(),
+      'userName': String(me.name || '').trim(),
+      'userEmail': String(me.email || '').trim(),
+      'username': String(me.username || '').trim(),
+      'userId': me.id != null ? String(me.id) : '',
+      'user.id': me.id != null ? String(me.id) : '',
+      'email': String(me.email || '').trim()
+    };
+    return map[key] ?? '';
+  }
+
+  resolveTemplatePreview(value: string | null | undefined): string {
+    const raw = String(value ?? '');
+    if (!raw) return '';
+    return raw.replace(/\$\{([^}]+)\}|\{\{([^}]+)\}\}/g, (m, a, b) => {
+      const key = String(a || b || '').trim();
+      const v = this.sigValue(key);
+      return v !== '' ? v : m;
+    });
+  }
+
+  previewSubject(): string {
+    return this.resolveTemplatePreview(this.ruleForm.get('subject')?.value);
+  }
+
+  previewBody(): string {
+    return this.resolveTemplatePreview(this.ruleForm.get('body')?.value);
+  }
+  previewBodyIsHtml(): boolean {
+    const v = String(this.ruleForm.get('body')?.value ?? '').trim().toLowerCase();
+    return v.includes('<div') || v.includes('<p') || v.includes('<br') || v.includes('<table') || v.includes('<span') || v.includes('<a ') || v.includes('<strong');
+  }
+
+  previewBodyHtml(): string {
+    // Preview only - resolved against current logged-in user; Angular [innerHTML] sanitizes.
+    return this.previewBody();
+  }
+
 
   canSave(): boolean {
     if (this.saving() || this.ruleForm.invalid) return false;

@@ -89,8 +89,8 @@ export class RecordDialog {
       <div class="fgroup" style="grid-column:span 2"><label>Remarks / progress</label><input type="text" formControlName="remarks"></div>
       <div class="full note">Stage moves automatically to <b>Owned</b> once a function, person and target date are set. Overdue actions escalate to the Function Head (L1) and, after 14 days, to the Plant Head (L2).</div>
       @if (error()) {<div class="full autherr">{{ error() }}</div>}
-      <div class="actions"><button type="submit" class="btn" [disabled]="busy()">{{ data.action ? 'Save changes' : 'Create action' }}</button>
-        <button type="button" class="btn secondary" mat-dialog-close>Cancel</button></div>
+      <div class="actions"><button type="submit" class="btn" [disabled]="busy()">{{ busy() ? (data.action ? 'Saving...' : 'Creating...') : (data.action ? 'Save changes' : 'Create action') }}</button>
+        <button type="button" class="btn secondary" mat-dialog-close [disabled]="busy()">Cancel</button></div>
     </form>
   </div>`
 })
@@ -119,6 +119,8 @@ export class ActionFormDialog {
   }
   bad(k: keyof typeof this.form.controls) { const c = this.form.controls[k]; return c.invalid && (c.touched || c.dirty); }
   save() {
+    // Prevent duplicate POST /api/actions while the first request is in progress.
+    if (this.busy()) return;
     this.form.markAllAsTouched();
     if (this.form.invalid) return;
     const v = this.form.getRawValue();
